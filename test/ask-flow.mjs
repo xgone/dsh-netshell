@@ -37,21 +37,64 @@ function sshOut(text) {
 }
 let outputIteratorCalls = 0
 function termOut() {
-  let emitted = false
-  return {
+  const queue = []
+  const waiters = []
+  const push = (value) => {
+    if (waiters.length) waiters.shift()({ done: false, value })
+    else queue.push(value)
+  }
+  const output = {
     [Symbol.asyncIterator]() {
       outputIteratorCalls += 1
       return {
-        next: async () => {
-          if (emitted) return { done: true, value: undefined }
-          emitted = true
-          return { done: false, value: 'deploy@dev-box:~$ ' }
-        }
+        next: () => queue.length
+          ? Promise.resolve({ done: false, value: queue.shift() })
+          : new Promise((resolve) => waiters.push(resolve))
       }
     }
   }
+  return { output, push }
 }
 const ptyWrites = []
+const terminalShells = []
+function shellPrompt(shell) {
+  return shell.user + '@dev-box:' + shell.cwd + (shell.user === 'root' ? '# ' : '$ ')
+}
+function runMockShellLine(shell, command) {
+  let output = 'ok-output'
+  if (/^sleep\s+/.test(command)) { shell.runningCommand = command; return }
+  if (command === 'sudo -i' || command === 'sudo su -') {
+    shell.user = 'root'
+    shell.cwd = '/root'
+    output = ''
+  } else if (command === 'whoami') output = shell.user
+  else if (command === 'pwd') output = shell.cwd === '~' ? '/home/deploy' : shell.cwd
+  else if (command === 'exit' && shell.user === 'root') {
+    shell.user = 'deploy'
+    shell.cwd = '~'
+    output = ''
+  } else if (command.indexOf('cd ') === 0) {
+    shell.cwd = command.slice(3) || shell.cwd
+    output = ''
+  }
+  shell.stream.push((command ? command + '\r\n' : '') + (output ? output + '\r\n' : '') + shellPrompt(shell))
+}
+function writeMockShell(shell, data) {
+  for (let i = 0; i < data.length; i++) {
+    const ch = data.charAt(i)
+    if (ch === '\u0015') shell.line = ''
+    else if (ch === '\u0003') {
+      shell.line = ''
+      shell.runningCommand = ''
+      shell.stream.push('\r\n^C\r\n' + shellPrompt(shell))
+    } else if (ch === '\u007f') shell.line = shell.line.slice(0, -1)
+    else if (ch === '\r' || ch === '\n') {
+      const command = shell.line
+      shell.line = ''
+      runMockShellLine(shell, command)
+    } else shell.line += ch
+  }
+}
 const sweeps = [] // TOOL_ASK_TTL 级 timer 的手动触发句柄
 let terminalPlatform = 'posix'
 let spawnTerminalCalls = 0
@@ -82,10 +125,21 @@ const subprocess = {
     let finish
     const done = new Promise((resolve) => { finish = resolve })
     terminalDoneResolvers.push(finish)
+    const stream = termOut()
+    const shell = { index: spawnTerminalCalls - 1, user: 'deploy', cwd: '~', line: '', writes: [], stream }
+    terminalShells.push(shell)
+    stream.push(shellPrompt(shell))
     return {
       pid: 123 + spawnTerminalCalls,
-      output: termOut(),
-      write: (d) => new Promise((resolve) => { setTimeout(() => { ptyWrites.push(d); resolve() }, 2) }),
+      output: stream.output,
+      write: (d) => new Promise((resolve) => {
+        setTimeout(() => {
+          ptyWrites.push(d)
+          shell.writes.push(d)
+          writeMockShell(shell, d)
+          resolve()
+        }, 2)
+      }),
       terminate: () => new Promise((resolve) => { setTimeout(resolve, 2) }),
       done,
     }
@@ -190,8 +244,34 @@ let r = await firstRun
 const concurrentResult = await concurrentRun
 ok(r.ok === true && String(r.output).includes('ok-output'), 'A0: 允许连接后才执行远程命令')
 ok(terminalSpecs[0] && terminalSpecs[0].terminalType === 'xterm-256color', 'A0: 远程终端声明 terminalType')
-ok(concurrentResult.ok === true && String(concurrentResult.output).includes('ok-output'), 'A0: 并发调用复用已确认会话')
+ok(concurrentResult.action === 'busy', 'A0: 同一 PTY 的并发 AI 命令被串行保护')
 ok(outputIteratorCalls === spawnTerminalCalls, 'A0: 每个终端只创建一个输出迭代器')
+
+// ── A0b. AI 必须复用当前选中的 PTY,继承人工切到 root 后的 shell 状态 ──
+const rootSession = (await sessionsList()).find((s) => s.serverId === 'srv1' && s.status === 'live')
+const rootShell = terminalShells.find((s) => s.id === rootSession.id) || terminalShells.find((s) => s.index === 0)
+rootShell.id = rootSession.id
+await rpc('netshell.sessions.list', { sessionId: AGENT.id, activeSessionId: rootSession.id })
+await rpc('netshell.input', { id: rootSession.id, data: 'sudo -i\r' })
+let sudoSnap = await rpc('netshell.poll', { id: rootSession.id })
+if (sudoSnap.pending) await rpc('netshell.decide', { id: rootSession.id, pendingId: sudoSnap.pending.id, action: 'allow' })
+await sleep(10)
+ok(rootShell.user === 'root', 'A0b: 人工终端 sudo -i 切换到了 root shell')
+const otherRemote = await rpc('netshell.connect', { serverId: 'srv1' })
+const otherShell = terminalShells.at(-1)
+otherShell.id = otherRemote.id
+await rpc('netshell.sessions.list', { sessionId: AGENT.id, activeSessionId: rootSession.id })
+const rootWritesBefore = rootShell.writes.length
+r = await run({ command: 'whoami' })
+ok(r.ok === true && String(r.output).includes('root'), 'A0b: netshell_run 在同一 root shell 中执行')
+ok(rootShell.writes.slice(rootWritesBefore).join('').includes('whoami\r') && !otherShell.writes.join('').includes('whoami'), 'A0b: 当前选中 PTY 优先于同服务器其他会话')
+const busyRun = run({ command: 'sleep 60', timeoutMs: 5000 })
+await sleep(10)
+const rejectedInput = await rpc('netshell.input', { id: rootSession.id, data: 'echo interleaved\r' })
+ok(String(rejectedInput.error || '').includes('AI 正在当前终端执行命令'), 'A0b: AI 执行期间拒绝人工写入命令')
+const interruptResult = await rpc('netshell.input', { id: rootSession.id, data: '\u0003' })
+const busyResult = await busyRun
+ok(interruptResult.ok === true && busyResult.action === 'interrupted', 'A0b: Ctrl+C 中断共享 PTY 命令并恢复提示符')
 
 // ── A1. 主路径:ask 命中 → 直调 userQuestions.ask,参数形态正确 ──
 r = await run({ command: CMD })
@@ -334,9 +414,9 @@ ok(spawnTerminalCalls === noUqSpawnBefore, 'C: 无法确认时没有启动 SSH')
 fakeUQ.mode = 'answer'
 fakeUQ.answer = ['执行一次']
 fakeUQ.connectionAnswer = '允许本次连接'
-const liveBeforeUserDisconnect = (await sessionsList()).find((s) => s.serverName === 'dev-box' && s.status === 'live')
-ok(!!liveBeforeUserDisconnect, 'C1: 断开前存在存活远程会话')
-await rpc('netshell.disconnect', { id: liveBeforeUserDisconnect.id })
+const liveBeforeUserDisconnect = (await sessionsList()).filter((s) => s.serverName === 'dev-box' && s.status === 'live')
+ok(liveBeforeUserDisconnect.length > 0, 'C1: 断开前存在存活远程会话')
+for (const session of liveBeforeUserDisconnect) await rpc('netshell.disconnect', { id: session.id })
 const userReconnectSpawnBefore = spawnTerminalCalls
 fakeUQ.holdConnection = true
 const userReconnect = run({ command: 'echo after-user-disconnect' })
@@ -382,14 +462,17 @@ ok(!!snap.pending && snap.pending.command === CMD, 'D3: 第二段危险命令被
 ok(!ptyWrites.join('').includes('shutdown -h now\r'), 'D3: 危险命令回车未直达 PTY')
 await rpc('netshell.decide', { id: conn.id, pendingId: snap.pending.id, action: 'deny' })
 
-// D4: 密码档案的模型直连路径必须注入 askpass,不能因使用 -T 而丢失密码。
+// D4: 账号认证与命令执行都绑定到同一个交互 PTY,不再为 AI 命令启动 ssh -T。
 record.payload.servers[0].auth = 'password'
-r = await run({ command: 'echo password-auth' })
-let passwordSpec = null
-for (let i = spawnSpecs.length - 1; i >= 0; i--) {
-  if (spawnSpecs[i].env && spawnSpecs[i].env.NETSHELL_PW === 'pw') { passwordSpec = spawnSpecs[i]; break }
+for (const session of (await sessionsList()).filter((s) => s.serverName === 'dev-box' && s.status === 'live')) {
+  await rpc('netshell.disconnect', { id: session.id })
 }
-ok(r.ok === true && passwordSpec && passwordSpec.env.SSH_ASKPASS && passwordSpec.env.SSH_ASKPASS_REQUIRE === 'force', 'D4: netshell_run 密码认证注入 askpass')
+const passwordSpawnStart = spawnSpecs.length
+const passwordTerminalStart = spawnTerminalCalls
+r = await run({ command: 'echo password-auth' })
+const passwordTerm = terminalSpecs.at(-1)
+ok(r.ok === true && passwordTerminalStart < spawnTerminalCalls && passwordTerm.env.SSH_ASKPASS && passwordTerm.env.SSH_ASKPASS_REQUIRE === 'force', 'D4: netshell_run 在带 askpass 的同一 PTY 中执行')
+ok(!spawnSpecs.slice(passwordSpawnStart).some((spec) => spec.argv && spec.argv.includes('-T')), 'D4: AI 命令不再创建 ssh -T 子进程')
 record.payload.servers[0].auth = 'agent'
 
 // D5: 本地终端同样必须满足 rc1 的 terminalType 契约。
@@ -397,7 +480,9 @@ const local = await rpc('netshell.local.connect', {})
 ok(terminalSpecs.at(-1) && terminalSpecs.at(-1).terminalType === 'xterm-256color', 'D4: 本地终端声明 terminalType')
 await rpc('netshell.disconnect', { id: local.id })
 
-await rpc('netshell.disconnect', { id: conn.id })
+for (const session of (await sessionsList()).filter((s) => s.serverName === 'dev-box' && s.status === 'live')) {
+  await rpc('netshell.disconnect', { id: session.id })
+}
 terminalPlatform = 'windows'
 record.payload.servers[0].auth = 'password'
 const windowsSpawnStart = spawnSpecs.length
@@ -408,10 +493,13 @@ ok(!!windowsRemote.id && !windowsRemote.error, 'D5: Windows OpenSSH 交互终端
 ok(windowsTerm && windowsTerm.cwd === '.' && windowsTerm.argv[0] === 'C:\\Windows\\System32\\OpenSSH\\ssh.exe' && windowsTerm.env.SSH_ASKPASS.endsWith('.cmd') && windowsTerm.env.NETSHELL_PW === 'pw', 'D5: Windows 使用 ssh.exe、ConPTY 和密码 askpass')
 ok(windowsAskpassCreate && windowsAskpassCreate.env.NS_FILE.endsWith('.cmd') && windowsAskpassCreate.env.NS_SCRIPT.includes('NETSHELL_PW') && !windowsAskpassCreate.env.NS_SCRIPT.includes('pw'), 'D5: Windows askpass helper 从进程环境读取密码而不落盘')
 ok(!spawnSpecs.slice(windowsSpawnStart).some((spec) => spec.argv && spec.argv[0] === '/bin/sh'), 'D5: Windows 文件辅助操作不调用 POSIX shell')
+const windowsShell = terminalShells.at(-1)
+windowsShell.id = windowsRemote.id
+const windowsShellWritesBefore = windowsShell.writes.length
 const windowsToolStart = spawnSpecs.length
 r = await run({ command: 'echo windows-password-auth' })
-const windowsToolSsh = spawnSpecs.slice(windowsToolStart).find((spec) => spec.argv && spec.argv[0] === 'C:\\Windows\\System32\\OpenSSH\\ssh.exe' && spec.argv.includes('-T'))
-ok(r.ok === true && windowsToolSsh && windowsToolSsh.cwd === '.' && windowsToolSsh.env.SSH_ASKPASS.endsWith('.cmd') && windowsToolSsh.env.SSH_ASKPASS_REQUIRE === 'force' && windowsToolSsh.env.DISPLAY && windowsToolSsh.env.NETSHELL_PW === 'pw', 'D5: Windows netshell_run 使用密码 askpass 并完成一次性 SSH')
+ok(r.ok === true && windowsShell.writes.slice(windowsShellWritesBefore).join('').includes('echo windows-password-auth\r'), 'D5: Windows netshell_run 复用当前 ConPTY 和登录 shell')
+ok(!spawnSpecs.slice(windowsToolStart).some((spec) => spec.argv && spec.argv.includes('-T')), 'D5: Windows AI 命令不再启动一次性 SSH')
 await rpc('netshell.disconnect', { id: windowsRemote.id })
 record.payload.servers[0].auth = 'key'
 record.payload.servers[0].keyPath = 'D:\\OneDrive\\server\\ssl_key\\test.pem'
@@ -428,10 +516,13 @@ await sleep(5)
 ok(spawnSpecs.some((spec) => spec.env && spec.env.NS_DIR), 'D7: Windows 交互会话退出后清理临时密钥目录')
 await rpc('netshell.disconnect', { id: windowsKeyRemote.id })
 const windowsKeyToolStart = spawnSpecs.length
+const windowsKeyTerminalStart = terminalSpecs.length
 r = await run({ command: 'echo windows-key-auth' })
-const windowsKeyTool = spawnSpecs.slice(windowsKeyToolStart).find((spec) => spec.argv && spec.argv[0] === 'C:\\Windows\\System32\\OpenSSH\\ssh.exe' && spec.argv.includes('-T'))
-const windowsKeyToolArg = windowsKeyTool ? windowsKeyTool.argv.indexOf('-i') : -1
-ok(r.ok === true && windowsKeyToolArg >= 0 && windowsKeyTool.argv[windowsKeyToolArg + 1].includes('\\netshell-key-') && !windowsKeyTool.argv.includes(record.payload.servers[0].keyPath), 'D7: Windows netshell_run 也使用受限临时密钥副本')
+const windowsKeyToolTerm = terminalSpecs.slice(windowsKeyTerminalStart).at(-1)
+const windowsKeyToolArg = windowsKeyToolTerm ? windowsKeyToolTerm.argv.indexOf('-i') : -1
+const windowsKeyToolShell = terminalShells.at(-1)
+ok(r.ok === true && windowsKeyToolArg >= 0 && windowsKeyToolTerm.argv[windowsKeyToolArg + 1].includes('\\netshell-key-') && !windowsKeyToolTerm.argv.includes(record.payload.servers[0].keyPath), 'D7: AI 新建的 PTY 同样引用受限临时密钥副本')
+ok(windowsKeyToolShell.writes.join('').includes('echo windows-key-auth\r') && !spawnSpecs.slice(windowsKeyToolStart).some((spec) => spec.argv && spec.argv.includes('-T')), 'D7: Windows 密钥会话中的 AI 命令复用同一 PTY')
 record.payload.servers[0].auth = 'agent'
 delete record.payload.servers[0].keyPath
 const windowsShellProbeStart = resolvedExecutables.length

@@ -24,6 +24,7 @@ DSH-NetShell lets you manage servers, use a live terminal, and keep a clear huma
 | Local terminal | Start `bash`, `sh`, PowerShell, or `cmd` on the current device without SSH setup; Windows prefers PowerShell/pwsh/cmd |
 | Remote SSH | Manage hosts, ports, users, and authentication with multiple sessions; supports Windows OpenSSH Client |
 | Command guard | `allow` runs immediately, `ask` waits for approval, `deny` blocks |
+| Per-session server access | Enable or block AI access per remote server for the current conversation session; the state follows your answer in the AI connection confirmation prompt |
 | Visible execution | Human input and AI commands appear in the same live terminal panel |
 | Credential isolation | SSH passwords stay in DSH's encrypted store and never enter AI messages, tool results, or logs |
 | Command history | Review run, blocked, and allowed counts plus every decision record |
@@ -83,6 +84,10 @@ For an `ask` command, choose **Run once**, **Always allow this command**, or **D
 
 The terminal footer shows run, blocked, and allowed counts. Open **History** to review command records. Switching to another DSH tab does not disconnect a background session.
 
+Terminal output supports mouse selection, with **Copy**, **Paste**, and **Select all** toolbar actions. Shortcuts include `Ctrl/Cmd+V` to paste and `Cmd+A` or `Ctrl+Shift+A` to select all. Select text before using `Ctrl/Cmd+C`; with no selection, `Ctrl+C` still sends the terminal interrupt signal. Each command in a multiline paste still passes through the risky-command guard.
+
+`netshell_run` reuses the remote PTY selected in the current chat, so AI and human commands share the same shell account, working directory, and environment. It opens a session first when needed. While an AI command runs, ordinary typing and paste are locked; use the **Interrupt** toolbar button or `Ctrl+C` with no text selected to stop it. Input unlocks after a shell prompt is detected. A timeout sends `Ctrl+C`; save multiline commands to a file first.
+
 ## AI Tools
 
 The plugin exposes two model tools:
@@ -94,7 +99,23 @@ The plugin exposes two model tools:
 
 AI commands and human input use the same Guard. `deny` commands never run, and `ask` commands require a decision from you in the DSH confirmation UI or terminal panel. The AI cannot see passwords or forge approval results.
 
-On the first use of a server by a model session, or after the user manually disconnects that server, `netshell_run` asks for remote-connection approval before starting SSH. Approval is retained per model session and server for the current plugin lifetime; different model sessions must approve independently even when they reuse the same SSH session. A network failure, SSH exit, or connection timeout only triggers reconnection for the already-approved model session. A manually opened GUI session does not replace model approval. If the confirmation service is unavailable, the plugin fails closed and does not connect automatically.
+On the first use of a server by a model session, or after the user manually disconnects that server, `netshell_run` asks for remote-connection approval before starting SSH. Approval is retained per model session and server for the current plugin lifetime; different model sessions must approve independently even when they reuse the same SSH session. A network failure, SSH exit, or connection timeout only triggers reconnection for the already-approved model session. A manually opened GUI session does not replace model approval. If the confirmation service is unavailable, the plugin fails closed and does not connect automatically. Your answer also updates the **Enable / Block** state of the server in the left sidebar, and you can switch it manually at any time.
+
+## Per-session server access
+
+Each remote server row in the left sidebar has an **Enable / Block** button pair that controls whether the AI in the current conversation session may use that server. Every server has one of three states per session:
+
+| State | Meaning | What `netshell_run` does |
+| --- | --- | --- |
+| Not set (default) | No decision yet | Asks with the remote-connection confirmation prompt first |
+| Enabled | You allow AI in this session to use the server | Connects directly, no prompt |
+| Blocked | You forbid AI in this session from using the server | Refuses immediately, no prompt and no SSH connection |
+
+Click the active button again to return to "not set", which restores the ask-before-connecting default. The state follows your answer in the AI connection confirmation prompt: **Allow this connection** enables the server, **Deny** blocks it (so the same session is not asked again); cancelling or an unavailable prompt is not a decision and leaves the state unchanged.
+
+The switch only constrains the AI. After blocking a server you can still connect to it yourself by clicking the server row. Disconnecting a server yourself clears its per-session state, so the next AI use asks again; reloading the plugin or restarting DSH also returns to the ask-first default.
+
+While the AI is working on a server, the matching session row and server row in the left sidebar flash and show an `AI` badge, and hovering the terminal-count badge at the top shows `AI using: <server>` (all busy servers are listed).
 
 ## Security Boundary
 
