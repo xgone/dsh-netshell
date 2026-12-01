@@ -58,6 +58,7 @@ ok(source.includes('aiUsing'), '终端数量提示文案包含 aiUsing i18n key'
 ok(source.includes('props.sessionId') && /function\s*\(props\)\s*\{\s*return\s+NetshellView\(props\)/.test(source),
   'conversation.view slot 转发 props 并读取 props.sessionId')
 ok(source.includes('netshell.gates.set'), '客户端通过 netshell.gates.set 更新 gate')
+ok(source.includes('nsh-paste-sink') && source.includes('armNativePaste') && source.includes('onPaste: onPaste'), '终端支持系统 paste 事件回退')
 
 console.log(fail === 0 ? `SESSION-CONTROL-OK (${passed} assertions)` : `SESSION-CONTROL-FAILED (${fail} failures, ${passed} passed)`)
 if (fail > 0) process.exitCode = 1

@@ -115,6 +115,7 @@ var CSS = ''
   + '.nsh-term-action{box-sizing:border-box;height:22px;padding:0 8px;border:0.5px solid ' + TK.b3 + ';border-radius:6px;background:transparent;color:' + TK.ls + ';font:inherit;font-size:11px;line-height:18px;cursor:pointer}'
   + '.nsh-term-action:hover{background:' + TK.hov + ';color:' + TK.lb + '}'
   + '.nsh-term-notice{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:' + TK.t3 + '}'
+  + '.nsh-paste-sink{position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}'
   + '.nsh-term{flex:1;min-height:0;overflow:auto;padding:10px 12px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;outline:none;cursor:text;background:var(--nsh-term-bg);color:var(--nsh-term-fg);user-select:text;-webkit-user-select:text}'
   + '.nsh-term-dark{--nsh-term-bg:#0d1117;--nsh-term-fg:#c9d1d9;--nsh-cursor:#3fb950}'
   + '.nsh-term-light{--nsh-term-bg:#ffffff;--nsh-term-fg:#24292f;--nsh-cursor:#116329}'
@@ -463,7 +464,7 @@ var COPY = {
     omitted: '… 已省略较早的 ', lines: ' 行输出', dangerPending: '⚠ 危险命令待确认', matchedRule: '匹配规则:', lockedRule: 'locked 模式白名单外', blockedWaiting: ' · 已拦截,等待你的决定',
     once: '执行一次', always: '永久放行该命令', deny: '拒绝', exec: '执行', blocked: '拦截', allowed: '放行', closed: '退出',
     termTheme: '终端配色:深色 / 浅色', dark: '深色', light: '浅色', historyEmpty: '本会话还没有命令记录', noCommand: '暂无命令', collapseHistory: '收起历史', history: '历史',
-    termActions: '终端文本操作', copySelection: '复制', pasteClipboard: '粘贴', selectAll: '全选', copied: '已复制所选文本', noSelection: '先选中要复制的文本', clipboardReadFailed: '读取剪贴板失败，可使用浏览器粘贴菜单', clipboardWriteFailed: '复制失败，请使用系统复制快捷键', pasteFailed: '粘贴失败，请重试', termInUse: 'AI 正在使用此终端，等待完成或中断命令', interruptCommand: '中断',
+    termActions: '终端文本操作', copySelection: '复制', pasteClipboard: '粘贴', selectAll: '全选', copied: '已复制所选文本', noSelection: '先选中要复制的文本', clipboardReadFailed: '读取剪贴板失败；请在终端中按 Ctrl+V 粘贴', clipboardWriteFailed: '复制失败，请使用系统复制快捷键', pasteFailed: '粘贴失败，请重试', termInUse: 'AI 正在使用此终端，等待完成或中断命令', interruptCommand: '中断',
     connect: '连接', connecting: '连接中…', sessions: '会话', terminalCount: '终端', servers: '服务器', noSessions: '暂无会话', noProfiles: '暂无档案', archivePath: '档案管理:设置 → ',
     connectFailed: '连接失败:', selectServer: '从左侧选择一个服务器开始远程会话', noProfile: '还没有服务器档案 — 在「设置 → ', closeRemove: '关闭并移除',
     rename: '重命名', remove: '移除', disconnectRemove: '断开并移除', pending: '待确认',
@@ -488,7 +489,7 @@ var COPY = {
     omitted: '… Earlier ', lines: ' lines omitted', dangerPending: '⚠ Dangerous command pending', matchedRule: 'Matched rule:', lockedRule: 'locked mode: command is not allowlisted', blockedWaiting: ' · blocked, waiting for your decision',
     once: 'Run once', always: 'Always allow this command', deny: 'Deny', exec: 'Run', blocked: 'Blocked', allowed: 'Allowed', closed: 'Exit',
     termTheme: 'Terminal theme: dark / light', dark: 'Dark', light: 'Light', historyEmpty: 'No command history in this session', noCommand: 'No command', collapseHistory: 'Hide history', history: 'History',
-    termActions: 'Terminal text actions', copySelection: 'Copy', pasteClipboard: 'Paste', selectAll: 'Select all', copied: 'Selected text copied', noSelection: 'Select text to copy first', clipboardReadFailed: 'Could not read clipboard; use the browser paste menu', clipboardWriteFailed: 'Copy failed; use the system copy shortcut', pasteFailed: 'Paste failed; try again', termInUse: 'AI is using this terminal; wait or interrupt the command', interruptCommand: 'Interrupt',
+    termActions: 'Terminal text actions', copySelection: 'Copy', pasteClipboard: 'Paste', selectAll: 'Select all', copied: 'Selected text copied', noSelection: 'Select text to copy first', clipboardReadFailed: 'Could not read clipboard; press Ctrl/Cmd+V in the terminal', clipboardWriteFailed: 'Copy failed; use the system copy shortcut', pasteFailed: 'Paste failed; try again', termInUse: 'AI is using this terminal; wait or interrupt the command', interruptCommand: 'Interrupt',
     connect: 'Connect', connecting: 'Connecting…', sessions: 'Sessions', terminalCount: 'Terminals', servers: 'Servers', noSessions: 'No sessions', noProfiles: 'No profiles', archivePath: 'Profiles: Settings → ',
     connectFailed: 'Connection failed:', selectServer: 'Select a server from the left to start a remote session', noProfile: 'No server profile yet — add one in Settings → ', closeRemove: 'Close and remove',
     rename: 'Rename', remove: 'Remove', disconnectRemove: 'Disconnect and remove', pending: 'Pending',
@@ -1055,6 +1056,9 @@ function TermView(props) {
   var nodeState = React.useState(null)
   var node = nodeState[0]
   var setNode = nodeState[1]
+  var pasteNodeState = React.useState(null)
+  var pasteNode = pasteNodeState[0]
+  var setPasteNode = pasteNodeState[1]
   var noticeState = React.useState('')
   var clipboardNotice = noticeState[0]
   var setClipboardNotice = noticeState[1]
@@ -1147,13 +1151,22 @@ function TermView(props) {
       clipboard.readText().then(sendPaste, function () { setClipboardNotice(text('clipboardReadFailed')) })
     } catch (_) { setClipboardNotice(text('clipboardReadFailed')) }
   }
+  var armNativePaste = function () {
+    if (!pasteNode) return false
+    setClipboardNotice('')
+    try { pasteNode.value = ''; pasteNode.focus() } catch (_) { return false }
+    window.setTimeout(function () {
+      if (document.activeElement === pasteNode && node) node.focus()
+    }, 1000)
+    return true
+  }
   var onPaste = function (e) {
     var transfer = e.clipboardData
     e.preventDefault()
     if (!transfer || typeof transfer.getData !== 'function') { pasteClipboard(); return }
     var value = ''
     try { value = transfer.getData('text/plain') || '' } catch (_) {}
-    void sendPaste(value)
+    void sendPaste(value).then(function () { if (node) node.focus() })
   }
   var onKeyDown = function (e) {
     var key = String(e.key || '').toLowerCase()
@@ -1165,8 +1178,13 @@ function TermView(props) {
       return
     }
     if ((modifier && key === 'v') || (e.shiftKey && e.key === 'Insert')) {
-      e.preventDefault()
-      pasteClipboard()
+      if (sc.aiCommandActive) {
+        e.preventDefault()
+        setClipboardNotice(text('termInUse'))
+      } else if (!armNativePaste()) {
+        e.preventDefault()
+        pasteClipboard()
+      }
       return
     }
     if (modifier && e.shiftKey && key === 'c') {
@@ -1231,6 +1249,11 @@ function TermView(props) {
     }, label)
   }
   return h('div', { className: 'nsh-term-wrap' },
+    h('textarea', {
+      className: 'nsh-paste-sink', tabIndex: -1, ref: setPasteNode,
+      'aria-hidden': true, 'aria-label': text('pasteClipboard'), onPaste: onPaste,
+      onKeyDown: function (e) { if (e.key === 'Escape' && node) { e.preventDefault(); node.focus() } }
+    }),
     h('div', { className: 'nsh-term-actions', role: 'toolbar', 'aria-label': text('termActions') },
       actionButton('copySelection', copySelected),
       actionButton('pasteClipboard', pasteClipboard),
