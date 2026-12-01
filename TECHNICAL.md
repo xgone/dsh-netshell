@@ -55,8 +55,8 @@ Both `src/` files end with `var …; return { inject: [...], apply(ctx) { … } 
 
 - The plugin runs in DSH's **node:vm sandbox realm**: there is no `require` and no third-party library can be imported — this is the root reason behind every implementation choice (wrapping the ssh binary, hand-drawn ANSI, a hand-written store).
 - **Host**: the dynamic function body declares `inject: ['subprocess', 'credentials', 'timer', 'connection']`; the static loader additionally injects `tools` / `webServer`. `connection` is used only for Web RPC authentication, and a custom route must `admit` before reading the request body. It uses:
-  - `subprocess.spawnTerminal(spec)`: launch an interactive `ssh` on a PTY (sessions);
-  - `subprocess.spawn(spec)`: the cross-platform askpass helper, private `known_hosts` initialization/cleanup, and one-shot `ssh -T` command execution (the tool path);
+  - `subprocess.spawnTerminal(spec)`: launch an interactive `ssh` on a PTY (the persistent shell shared by human and AI);
+  - `subprocess.spawn(spec)`: the cross-platform askpass helper and private `known_hosts` initialization/cleanup; AI commands no longer start a separate SSH process;
   - `subprocess.resolveExecutable('ssh')`: locate the ssh binary;
   - `credentials.readRecord / modifyRecord / describe / resolve / set / unset`: persistence of profiles and passwords (§4);
   - `harness.handle(method, fn)`: register RPC; `harness.defineTool` + `harness.registerTool`: register model tools;
@@ -164,14 +164,14 @@ Defined with `harness.defineTool`, registered inside `ctx.effect`, unregistered 
 - **`netshell_run`**: arguments `server` (required), `command` (required), `timeoutMs` (default 30000); `confirmToken` is used only by the fallback path, and `choice` is deprecated (authorization accepts only a human verdict, and the argument is ignored). Execution flow (`toolRunExecute`):
   1. The Guard first evaluates the hard-deny rules: `deny` → return blocked immediately without establishing SSH; other commands enter the model connection-confirmation flow;
   2. When the current model session uses a server for the first time, or when that session's authorization for the server was cleared after the user disconnected voluntarily, a human confirmation is requested via `userQuestions.ask`. Authorization is retained per Agent + server for the current plugin lifecycle; different Agents must each confirm separately even when they reuse the same shared SSH session. An abnormal network/SSH exit or a connection-wait timeout only invalidates the current session; an already-authorized Agent's next call reuses the authorization to reconnect automatically. When the confirmation service is unavailable it fails closed and does not connect automatically; concurrent calls from the same Agent share one confirmation task;
-  3. After confirmation passes, `resolveServer` → `ensureSession` (**reuse or create an interactive PTY session**, shared with the panel; waitLive up to 20 s);
-  4. Guard evaluation: `deny` → return blocked immediately; `allow` → `runRemote` (`ssh -T … <cmd>` as an independent one-shot execution, likewise using the private known_hosts; stdout capped at 200K/spill 400K);
+  3. After confirmation passes, `resolveServer` → `ensureSession` (prefer the PTY selected in the current chat, otherwise the most recently used session; create one when needed; waitLive up to 20 s);
+  4. Guard evaluation: `deny` → return blocked immediately; `allow` → `runOnSession` writes the single-line command into the selected interactive PTY, sharing the shell's account, working directory, and environment; execution waits for a recognized shell prompt and rejects nonempty human input;
   5. `ask` → tries four paths in order:
      - **Path one (token redemption)**: when re-run with a `confirmToken`, verifies one-shot use, the server+command binding, and `TOOL_ASK_TTL` (10 minutes) freshness; if the panel has adjudicated → redeem and execute, if not → return blocked and **do not consume the token** (the model can remind the user and retry);
      - **Path two (redemption without a token)**: no token present, but a record with an exact (server, command) match exists and the panel has adjudicated it → redeem directly;
-     - **Path three (preferred · native card)**: calls the host's `ctx.get('userQuestions').ask({ questions, agent: exec.agent, signal: exec.signal })` directly — exactly the same shape as the built-in `ask_user_question`; the confirmation card appears natively in the **conversation window** and the tool waits in place for the human's answer; the answer is returned by the host service: "run once" → `runRemote`, "always allow this command" → write the rule table then `runRemote`, anything else (reject / custom text / empty answer) is treated as rejection. **The agent must be passed through verbatim as `exec.agent` (the live Agent object)**: the server performs the identity check `agents.get(agent.id) === agent`; rebuilding an object from the id in 0.5.x caused `CALLER_NOT_LIVE` fail-closed, and that was the root cause of the earlier misdiagnosis that "the host plane cannot show a card"; `ASK_ABORTED` → aborted, `NO_PROVIDER` / `DELEGATED_CALLER` etc. → path four;
+     - **Path three (preferred · native card)**: calls the host's `ctx.get('userQuestions').ask({ questions, agent: exec.agent, signal: exec.signal })` directly — exactly the same shape as the built-in `ask_user_question`; the confirmation card appears natively in the **conversation window** and the tool waits in place for the human's answer; the answer is returned by the host service: "run once" → execute through the same PTY, "always allow this command" → write the rule table then execute through the same PTY, anything else (reject / custom text / empty answer) is treated as rejection. **The agent must be passed through verbatim as `exec.agent` (the live Agent object)**: the server performs the identity check `agents.get(agent.id) === agent`; rebuilding an object from the id in 0.5.x caused `CALLER_NOT_LIVE` fail-closed, and that was the root cause of the earlier misdiagnosis that "the host plane cannot show a card"; `ASK_ABORTED` → aborted, `NO_PROVIDER` / `DELEGATED_CALLER` etc. → path four;
      - **Path four (panel fallback)**: sets the shared session to `pending(from: 'tool', token)` (visible in the panel banner) + issues a one-shot token and returns blocked; only one pending item is allowed per session at a time; after `TOOL_ASK_TTL` a sweep automatically revokes the pending item and invalidates the token;
-  6. The result (stdout/stderr/exitCode) together with `$ <cmd>` is **written back into the shared session's `outAll` and event stream**, so the panel can see throughout what the model did.
+  6. PTY output, including the echoed command and shell prompt, streams into the shared `outAll`; events record the AI operation. While an AI command runs, ordinary input and paste are locked; `Ctrl+C` or the toolbar Interrupt button can stop it. A timeout sends `Ctrl+C`; if the prompt does not return, the session stays busy until recovery. AI commands are limited to one line.
 
   Authorization credentials can only come from human actions (the confirmation-card answer / a panel `netshell.decide` click); the model's `choice` argument never participates in authorization — this is a mechanical binding, not something that depends on the model's good faith.
 
@@ -189,7 +189,7 @@ Use `Array.isArray` for array checks (cross-realm safe); primitives have no real
 
 ### 8.2 Dead Code and Reserved Fields
 
-- `runOnSession`, `waitShellReady`, `collectOutput` (called only by the former), and `makeVirtualSession` currently have **no callers** — they are reserved for a future "tool commands go directly through the interactive PTY";
+- `runOnSession`, `waitShellReady`, and `waitForShellPrompt` are the active `netshell_run` path; `makeVirtualSession` still has no callers;
 - `netshell.poll`'s `nextCursor` / `lossy` are reserved for incremental fetching and currently have no effect.
 
 ### 8.3 Differences from DESIGN.zh.md (the Implementation Prevails)
@@ -218,6 +218,8 @@ Use `Array.isArray` for array checks (cross-realm safe); primitives have no real
 - **State**: `store` is a hand-written observable (`set()` shallow copy + subscriber notification), plus `screens: Map<sessionId, screen>` holding each session's render state; components subscribe via `useStore()` and force a refresh (whole-tree re-render, acceptable at the current scale).
 - **ANSI rendering** (`lineSpans`): per-cell buffering (character + style), handling SGR (16-color FG/BG + bold/italic/underline/strikethrough/dim), `K`/`J` line and screen clearing, `P`/`@`/`X` character delete/insert/erase, `C`/`D`/`G`/`H`/`f` cursor positioning and column movement, `s`/`u` and ESC 7/8 cursor save/restore, `\r` carriage-return redraw, `\b`, `\t` (8-column tab stops), BEL; strips OSC and control characters with no display meaning; merges adjacent spans of the same style. No xterm.js: this is a streamlined hand-rolled implementation, and full cursor replay (full-screen TUI) is not supported.
 - **Key mapping** (`keyToData`): DOM keyboard events → terminal byte stream; Ctrl+letter → `\x01`..`\x1a`, arrows / Home / End / PgUp / PgDn → CSI sequences, Tab/Shift-Tab → `\t` / `\x1b[Z`; Alt / Meta combos are ignored; on a hit it calls `preventDefault` and forwards via `netshell.input`.
+- **Clipboard and selection**: terminal output uses native text selection; the toolbar and keyboard handlers call the Clipboard API for copy/paste, while `selectTermContents` scopes Select all to the terminal.
+- **Shared shell**: `discoverSessions` sends `sessionId` and the selected `activeSessionId`; Host maps the chat to that PTY and falls back to the most recently used live session. `aiCommandActive` locks normal input, permits Ctrl+C, and is polled to refresh the Interrupt action.
 - **Styles**: the CSS template string is injected once via `styles.insert`; all colors go through `--dsw-*` design tokens (the `TK` mapping table) and adapt automatically to light and dark themes.
 
 ## 10. Change Checklist
@@ -251,7 +253,7 @@ Run through this before changing code:
 ## 13. Roadmap (DESIGN phases + technical debt surfaced by this document)
 
 - Incremental poll: enable the `nextCursor` cursor to reduce bandwidth and panel re-renders;
-- Tool commands through the interactive PTY: revive `runOnSession` so that `netshell_run` truly echoes interactively (the current allow path is a standalone `ssh -T`);
+- Tool commands through the interactive PTY: implemented; continue evaluating completion detection for nonstandard shell prompts and the multi-terminal experience;
 - `ssh -V` probing and downgrade hints (completing the risk mitigations of DESIGN §8);
 - `resize`, jump-host ProxyJump, full ANSI cursor replay (full-screen TUI);
 - Controlled `terminals.registerBackend` integration (behind an explicit switch), and cleaning up or landing the reserved code in §8.2.

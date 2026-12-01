@@ -8,6 +8,16 @@ This page records user-facing feature updates. For implementation constraints an
 - Local terminal commands should use DSH's built-in local terminal tool, not `netshell_run`; NetShell's model tools are only for remote servers explicitly specified by the user. On Windows, the local terminal prefers PowerShell/pwsh/cmd, avoiding mistaking the `bash.exe` WSL launcher for a usable Bash.
 - Remote SSH supports the OpenSSH Client on Windows 10/11; automatic Windows password injection requires an OpenSSH that supports `SSH_ASKPASS_REQUIRE=force` (8.7+ recommended).
 
+## 未发布
+
+- **每台服务器可以单独「启用 / 禁用」**：终端 Tab 左侧每个远程服务器行新增两个小按钮，决定「当前这个对话会话里的 AI」能不能连这台服务器。默认不设置，AI 第一次使用会先问你；点「启用」之后 AI 直接连接、不再打扰；点「禁用」之后 AI 直接被拒绝，连 SSH 都不会尝试。再点一次已经点亮的按钮，就回到「先询问」。
+- **和确认卡的选择保持一致**：在 AI 的连接确认卡上选「允许本次连接」等于启用，选「拒绝」等于禁用，此后同一个对话里不会反复弹同一张卡。点取消不算你的决定，状态保持不变。
+- **只约束 AI，不约束你**：手动禁用之后，你自己在面板里点服务器行仍然可以正常连接。用户主动断开某台服务器会清除它的会话级状态，下次 AI 使用时重新询问。
+- **看得见 AI 在哪台服务器上干活**：AI 执行命令期间，左侧对应的会话行和服务器行会闪烁并显示 `AI` 徽标；顶部「终端数量」徽标的悬停提示会写明「AI 正在使用: 服务器名」。
+- **状态只在本次运行有效**：这些开关保存在内存里，插件重新加载或 DSH 重启后回到默认的「先询问」。
+- **终端支持选择与剪贴板**：可用鼠标拖选文本，工具栏提供复制、粘贴、全选和 AI 命令中断；常用复制、粘贴与全选快捷键也可使用。
+- **AI 与人工共用远程 shell**：`netshell_run` 会复用当前选中的远程终端 PTY，因此 AI 会继承人工切换到 root 后的权限、当前目录和 shell 环境。AI 执行时普通输入会暂时锁定，可按 `Ctrl+C` 或工具栏按钮中断。
+
 ## 0.6.6 · 2026-11-02
 
 - **See the latest command line immediately when opening a terminal**: it no longer stops at the top of history; the first screen automatically sticks to the bottom.

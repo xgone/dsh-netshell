@@ -4,7 +4,24 @@
 
 ## [未发布]
 
-后续未发布变更将在此处记录。
+### 新增
+
+- **会话级服务器权限(三态门禁)**:每个 (DSH 对话会话, 服务器) 有一个门禁,`unset`(默认,AI 首次连接先弹确认卡)/ `allow`(直接连接,不再弹卡)/ `deny`(直接返回 `blocked: true, action: 'session-disabled'`,不弹卡、不建 SSH、不产生会话)。会话即 Agent id:Host 侧 `exec.agent.id` 与客户端 slot 的 `sessionId` 是同一个值。门禁只约束 AI,用户在面板里手动连接不受 `deny` 影响。
+- **新增 RPC `netshell.gates.set`**:args `{ sessionId, serverId, state: 'allow'|'deny'|'unset' }`,`unset` 表示删除记录;`sessionId` / `serverId` 必须为非空字符串且服务器档案必须存在,否则 reject;返回 `{ ok: true, sessionId, serverId, state }`。
+- **`netshell.sessions.list` 扩展**:每会话新增 `serverId`;带 `{ sessionId }` 调用时额外返回 `gates: [{ serverId, state }]`(只含 `allow` / `deny`;会话不存在时返回空数组而不报错)。
+- **左侧服务器行的启用/禁用按钮**:每个远程服务器行右侧固定一组两个小按钮(`启用` / `禁用`);`allow` 高亮「启用」、`deny` 高亮「禁用」、`unset` 都不高亮;点击 `stopPropagation` 不触发行的连接,再点当前激活的那个按钮写回 `unset`;请求期间该服务器按钮 disabled(`gateBusy`),乐观更新失败时静默回滚。
+- **AI 活动提示**:AI 正在使用的服务器,左侧对应会话行与服务器行加 `.nsh-srow-ai` 闪烁,会话行显示 `AI` 徽标(`.nsh-ai-badge`);顶部终端数量徽标的 `title` / `aria-label` 改为「终端: N · AI 正在使用: name1, name2」,服务器名去重排序;`prefers-reduced-motion: reduce` 下关闭动画、改为静态高亮。
+- **新增测试**:`test/gate-flow.mjs`(Host 门禁全流程:初始为空、allow / deny / unset、缺参与非法 state 拒绝、deny 不调 `userQuestions` 且不 spawn、确认卡拒绝落 deny、按会话隔离、`disconnect` 清门禁)与 `test/session-control.mjs`(`gateStateOf` / `aiBusyServers` 纯函数单测 + 客户端源码断言)。
+- **终端文本操作**:输出区支持鼠标选中,并提供复制、粘贴、全选与中断工具栏;增加常用快捷键并保留无选区时 `Ctrl+C` 的中断行为。
+- **AI 共享人工终端 shell**:`netshell_run` 复用当前选中的远程 PTY,继承当前账号、目录和环境;执行期间锁定普通输入,支持 `Ctrl+C` 中断并等待 shell 提示符恢复。
+
+### 变更
+
+- **`modelAuthorizedServers` 替换为 `sessionGates`**:由 `Map<serverId, Set<agentId>>` 改为 `Map<sessionId, Map<serverId, 'allow'|'deny'>>`,并提供 `gateState` / `setGateState` / `clearGate` / `clearServerGates` 辅助函数;门禁只存在内存、不写凭据(因此不涉及宿主 realm 规则),插件 dispose 或 DSH 重启即清空。`modelConnectJobs` 的 jobKey 仍按 `sessionId + serverId` 保持并发合并。
+- **确认卡与门禁同步**:选「允许本次连接」写 `allow`,选「拒绝」写 `deny`;取消(`ASK_ABORTED`)、无法弹卡等其他失败不改状态(不是用户的选择)。批准之后再复查一次门禁,期间被用户手动改成 `deny` 则返回 `session-disabled` 且不建会话。
+- **确认卡文案**:`detail` 说明允许后当前会话可持续使用、可在面板左侧随时禁用,拒绝会在当前会话禁用该服务器;选项 label 保持「允许本次连接」/「拒绝」不变。
+- **清除时机**:`netshell.disconnect` 与 `netshell.profiles.delete` 由 `revokeModelAuthorizations(serverId)` 改为 `clearServerGates(serverId)`,清除该服务器在所有会话的门禁;dispose effect 由 `modelAuthorizedServers.clear()` 改为 `sessionGates.clear()`。
+- **客户端 sessionId 转发与轮询复用**:`NetshellView` 不再丢弃 slot props 里的 `sessionId`,注册处改为 `function (props) { return NetshellView(props) }`;挂载 / `sessionId` 变化时重置 `gates` / `gateBusy` 并立即 `discoverSessions()`。`screens` 条目新增 `serverId`;`discoverSessions` 复用现有列表轮询向 `netshell.sessions.list` 传 `sessionId`,用返回的 `gates` 回填(排序后的门禁签名判等,避免每轮 re-render);`sessSig` 纳入 AI busy 的服务器名,服务器名变化也会刷新 Header 提示。
 
 ## [0.6.7] - 2026-11-28
 

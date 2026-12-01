@@ -77,6 +77,16 @@ var CSS = ''
   + '.nsh-srow{display:flex;align-items:center;gap:7px;padding:7px 9px;border-radius:10px;cursor:pointer;color:' + TK.ls + ';font-size:12.5px;line-height:18px;overflow:hidden}'
   + '.nsh-srow:hover,.nsh-srow-on{background:' + TK.hov + ';color:' + TK.lb + '}'
   + '.nsh-srow-connecting{cursor:wait}'
+  + '.nsh-gates{flex:none;display:inline-flex;align-items:center;gap:2px}'
+  + '.nsh-gate-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;height:18px;padding:0 5px;border:0.5px solid ' + TK.b3 + ';border-radius:5px;background:transparent;color:' + TK.ls + ';font:inherit;font-size:10px;line-height:15px;white-space:nowrap;cursor:pointer}'
+  + '.nsh-gate-btn:hover{background:' + TK.hov + ';color:' + TK.lb + '}'
+  + '.nsh-gate-btn:disabled{opacity:.45;cursor:wait}'
+  + '.nsh-gate-allow,.nsh-gate-allow:hover{background:' + TK.ok + ';border-color:' + TK.ok + ';color:' + TK.base + '}'
+  + '.nsh-gate-deny,.nsh-gate-deny:hover{background:' + TK.err + ';border-color:' + TK.err + ';color:' + TK.base + '}'
+  + '.nsh-srow-ai{animation:nsh-row-flash 1s ease-in-out infinite;box-shadow:inset 3px 0 0 ' + TK.warn + '}'
+  + '@keyframes nsh-row-flash{0%,100%{background:transparent}50%{background:var(--dsw-alias-interactive-bg-hover)}}'
+  + '@media (prefers-reduced-motion: reduce){.nsh-srow-ai{animation:none;background:var(--dsw-alias-interactive-bg-hover);box-shadow:inset 3px 0 0 ' + TK.warn + '}}'
+  + '.nsh-ai-badge{flex:none;padding:0 4px;border-radius:4px;background:' + TK.warn + ';color:' + TK.base + ';font-size:9px;line-height:14px;font-weight:600}'
   + '.nsh-connecting{display:inline-flex;align-items:center;gap:5px;flex:none;color:' + TK.t3 + ';font-size:11px;white-space:nowrap}'
   + '.nsh-spinner{display:inline-block;box-sizing:border-box;width:12px;height:12px;border:2px solid ' + TK.b3 + ';border-top-color:' + TK.warn + ';border-radius:50%;animation:nsh-spin .75s linear infinite}'
   + '@keyframes nsh-spin{to{transform:rotate(360deg)}}'
@@ -100,7 +110,13 @@ var CSS = ''
   + '.nsh-hintline{flex:none;padding:6px 14px 0;color:' + TK.warn + ';font-size:12px;line-height:18px}'
   + '.nsh-closedline{flex:none;display:flex;align-items:center;gap:8px;padding:6px 14px;color:' + TK.err + ';font-size:12px;line-height:18px}'
   + '.nsh-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;box-sizing:border-box}'
-  + '.nsh-term{flex:1;min-height:0;overflow:auto;padding:10px 12px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;outline:none;cursor:text;background:var(--nsh-term-bg);color:var(--nsh-term-fg)}'
+  + '.nsh-term-wrap{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}'
+  + '.nsh-term-actions{flex:none;display:flex;align-items:center;gap:5px;min-height:30px;padding:3px 12px;box-sizing:border-box;border-bottom:0.5px solid ' + TK.b2 + ';background:' + TK.l2 + '}'
+  + '.nsh-term-action{box-sizing:border-box;height:22px;padding:0 8px;border:0.5px solid ' + TK.b3 + ';border-radius:6px;background:transparent;color:' + TK.ls + ';font:inherit;font-size:11px;line-height:18px;cursor:pointer}'
+  + '.nsh-term-action:hover{background:' + TK.hov + ';color:' + TK.lb + '}'
+  + '.nsh-term-notice{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:' + TK.t3 + '}'
+  + '.nsh-paste-sink{position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}'
+  + '.nsh-term{flex:1;min-height:0;overflow:auto;padding:10px 12px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;outline:none;cursor:text;background:var(--nsh-term-bg);color:var(--nsh-term-fg);user-select:text;-webkit-user-select:text}'
   + '.nsh-term-dark{--nsh-term-bg:#0d1117;--nsh-term-fg:#c9d1d9;--nsh-cursor:#3fb950}'
   + '.nsh-term-light{--nsh-term-bg:#ffffff;--nsh-term-fg:#24292f;--nsh-cursor:#116329}'
   + '.nsh-cursor{display:inline-block;box-sizing:border-box;width:1ch;height:1.15em;overflow:hidden;vertical-align:-0.15em;color:transparent;background:var(--nsh-cursor);animation:nsh-blink 1.1s step-end infinite}'
@@ -350,11 +366,52 @@ function decideTermRestore(pending, contentRev, pollCount) {
   return 'wait'
 }
 
-function newScreen(serverName) {
+function gateStateOf(gates, serverId) {
+  var v = gates && gates[serverId]
+  return v === 'allow' || v === 'deny' ? v : 'unset'
+}
+
+function aiBusyServers(screenMap) {
+  var ids = {}
+  var names = []
+  if (screenMap && typeof screenMap.forEach === 'function') {
+    screenMap.forEach(function (sc) {
+      if (!sc || !sc.agentBusy || !sc.serverId || sc.serverId === 'local') return
+      ids[String(sc.serverId)] = true
+      var name = String(sc.serverName || '')
+      if (name && names.indexOf(name) < 0) names.push(name)
+    })
+  }
+  names.sort()
+  return { ids: ids, names: names }
+}
+
+function copyGateMap(gates) {
+  var next = {}
+  var source = gates || {}
+  for (var k in source) if (Object.prototype.hasOwnProperty.call(source, k)) {
+    var state = gateStateOf(source, k)
+    if (state !== 'unset') next[k] = state
+  }
+  return next
+}
+
+function gateMapSignature(gates) {
+  var ids = Object.keys(gates || {}).sort()
+  var pairs = []
+  for (var i = 0; i < ids.length; i++) {
+    var state = gateStateOf(gates, ids[i])
+    if (state !== 'unset') pairs.push([ids[i], state])
+  }
+  return JSON.stringify(pairs)
+}
+
+function newScreen(serverName, serverId) {
   return {
-    serverName: serverName, lines: [], cur: '', lastCursor: 0, lastSeq: 0,
+    serverName: serverName, serverId: serverId || null, lines: [], cur: '', lastCursor: 0, lastSeq: 0,
     events: [], status: 'connecting', pending: null, closedReason: null,
     hint: null, lossy: false, dropped: 0, showHist: false, nExec: 0, nDeny: 0, nAsk: 0,
+    agentBusy: false, aiCommandActive: false,
     // contentRev: 宿主输出总量(已裁剪字节 + 当前缓冲长度),单调递增,
     // 用来判断「视图不可见期间」是否有过新输出;pollCount: 成功轮询次数。
     contentRev: 0, pollCount: 0,
@@ -375,7 +432,7 @@ function feed(sc, text) {
 }
 
 var store = {
-  st: { servers: [], activeId: null, editing: null, tick: 0, connectError: null, connectingServers: {}, termTheme: 'dark' },
+  st: { servers: [], activeId: null, editing: null, tick: 0, connectError: null, connectingServers: {}, termTheme: 'dark', sessionId: null, gates: {}, gateBusy: {} },
   subs: new Set(),
   set: function (patch) {
     var next = {}
@@ -407,6 +464,7 @@ var COPY = {
     omitted: '… 已省略较早的 ', lines: ' 行输出', dangerPending: '⚠ 危险命令待确认', matchedRule: '匹配规则:', lockedRule: 'locked 模式白名单外', blockedWaiting: ' · 已拦截,等待你的决定',
     once: '执行一次', always: '永久放行该命令', deny: '拒绝', exec: '执行', blocked: '拦截', allowed: '放行', closed: '退出',
     termTheme: '终端配色:深色 / 浅色', dark: '深色', light: '浅色', historyEmpty: '本会话还没有命令记录', noCommand: '暂无命令', collapseHistory: '收起历史', history: '历史',
+    termActions: '终端文本操作', copySelection: '复制', pasteClipboard: '粘贴', selectAll: '全选', copied: '已复制所选文本', noSelection: '先选中要复制的文本', clipboardReadFailed: '读取剪贴板失败；请在终端中按 Ctrl+V 粘贴', clipboardWriteFailed: '复制失败，请使用系统复制快捷键', pasteFailed: '粘贴失败，请重试', termInUse: 'AI 正在使用此终端，等待完成或中断命令', interruptCommand: '中断',
     connect: '连接', connecting: '连接中…', sessions: '会话', terminalCount: '终端', servers: '服务器', noSessions: '暂无会话', noProfiles: '暂无档案', archivePath: '档案管理:设置 → ',
     connectFailed: '连接失败:', selectServer: '从左侧选择一个服务器开始远程会话', noProfile: '还没有服务器档案 — 在「设置 → ', closeRemove: '关闭并移除',
     rename: '重命名', remove: '移除', disconnectRemove: '断开并移除', pending: '待确认',
@@ -419,12 +477,19 @@ var COPY = {
     noServers: '还没有服务器档案。新增一个,密码会存入 DSH 加密凭据库,连接时由插件直接注入,完全不经过 AI 会话。', levels: '权限等级说明', openHelp: '[open] 宽松:所有命令直接放行,仅内置 deny 规则(如 rm -rf /)硬拦截。', guardedHelp: '[guarded] 默认:命中 ask 规则的危险命令会被拦下,弹出确认后由你决定是否执行。', lockedHelp: '[locked] 严格:只有规则表中 allow 的命令直接执行,其余一律先询问。', requiredFields: '名称、主机、用户名为必填项', invalidPort: '端口必须是 1-65535 的整数', emptyRule: '第 {n} 条规则的命令模式为空,请填写或删除该行', rulePatternPlaceholder: '命令通配,如 rm -rf /var/log/*', ruleActionTitle: 'deny 直接拦截 / ask 执行前确认 / allow 直接放行', denyAction: 'deny 拦截', askAction: 'ask 确认', allowAction: 'allow 放行',
     exampleAllowTip: '放行日志清理', exampleDenyTip: '本服务器永久禁止强推', exampleAskSystemTip: '管理 systemd 服务前先确认', exampleAskDockerTip: '删除容器前先确认', newNamePlaceholder: '生产-web-01', hostPlaceholder: '10.0.0.5 或 host.example.com', closeSession: '会话已结束:', unknown: '未知原因',
     passwordConfigured: '密码已存入凭据库', passwordNotConfigured: '未设置密码', connection: '连接',
+    enable: '启用', disable: '禁用',
+    gateEnableTitle: '允许当前会话的 AI 连接该服务器;再次点击恢复为「连接前询问」。你仍可手动连接。',
+    gateDisableTitle: '禁止当前会话的 AI 连接该服务器;再次点击恢复为「连接前询问」。你仍可手动连接。',
+    gateUnsetTitle: '当前会话尚未授权:AI 首次连接时会先询问',
+    aiUsing: 'AI 正在使用:', aiBusy: 'AI 正在使用该服务器', aiBadge: 'AI',
+    clickToConnect: '点击连接',
   },
   en: {
     terminal: 'Terminal', localTerminal: 'Local terminal', currentDevice: 'This device', newSession: 'New',
     omitted: '… Earlier ', lines: ' lines omitted', dangerPending: '⚠ Dangerous command pending', matchedRule: 'Matched rule:', lockedRule: 'locked mode: command is not allowlisted', blockedWaiting: ' · blocked, waiting for your decision',
     once: 'Run once', always: 'Always allow this command', deny: 'Deny', exec: 'Run', blocked: 'Blocked', allowed: 'Allowed', closed: 'Exit',
     termTheme: 'Terminal theme: dark / light', dark: 'Dark', light: 'Light', historyEmpty: 'No command history in this session', noCommand: 'No command', collapseHistory: 'Hide history', history: 'History',
+    termActions: 'Terminal text actions', copySelection: 'Copy', pasteClipboard: 'Paste', selectAll: 'Select all', copied: 'Selected text copied', noSelection: 'Select text to copy first', clipboardReadFailed: 'Could not read clipboard; press Ctrl/Cmd+V in the terminal', clipboardWriteFailed: 'Copy failed; use the system copy shortcut', pasteFailed: 'Paste failed; try again', termInUse: 'AI is using this terminal; wait or interrupt the command', interruptCommand: 'Interrupt',
     connect: 'Connect', connecting: 'Connecting…', sessions: 'Sessions', terminalCount: 'Terminals', servers: 'Servers', noSessions: 'No sessions', noProfiles: 'No profiles', archivePath: 'Profiles: Settings → ',
     connectFailed: 'Connection failed:', selectServer: 'Select a server from the left to start a remote session', noProfile: 'No server profile yet — add one in Settings → ', closeRemove: 'Close and remove',
     rename: 'Rename', remove: 'Remove', disconnectRemove: 'Disconnect and remove', pending: 'Pending',
@@ -437,6 +502,12 @@ var COPY = {
     noServers: 'No server profiles yet. Add one; passwords are stored in DSH encrypted credentials and injected by the plugin, never sent through the AI session.', levels: 'Permission levels', openHelp: '[open] Permissive: commands run directly except built-in deny rules such as rm -rf /.', guardedHelp: '[guarded] Default: dangerous ask rules pause for your confirmation.', lockedHelp: '[locked] Strict: only allow rules run directly; all other commands require confirmation.', requiredFields: 'Name, host, and username are required', invalidPort: 'Port must be an integer from 1 to 65535', emptyRule: 'Rule {n} has an empty command pattern; fill it in or remove it', rulePatternPlaceholder: 'Command pattern, e.g. rm -rf /var/log/*', ruleActionTitle: 'deny blocks / ask confirms / allow runs directly', denyAction: 'deny block', askAction: 'ask confirm', allowAction: 'allow run',
     exampleAllowTip: 'Allow log cleanup', exampleDenyTip: 'Permanently block force pushes on this server', exampleAskSystemTip: 'Confirm before managing systemd services', exampleAskDockerTip: 'Confirm before deleting containers', newNamePlaceholder: 'production-web-01', hostPlaceholder: '10.0.0.5 or host.example.com', closeSession: 'Session ended:', unknown: 'Unknown reason',
     passwordConfigured: 'Password stored in credentials', passwordNotConfigured: 'Password not set', connection: 'Connect',
+    enable: 'Enable', disable: 'Block',
+    gateEnableTitle: 'Allow AI in this session to connect; click again to restore the ask-first default. You can still connect manually.',
+    gateDisableTitle: 'Block AI in this session from this server; click again to restore the ask-first default. You can still connect manually.',
+    gateUnsetTitle: 'Not decided yet: AI asks before the first connection',
+    aiUsing: 'AI using:', aiBusy: 'AI is using this server', aiBadge: 'AI',
+    clickToConnect: 'Click to connect',
   },
   ru: {
     terminal: 'Терминал', localTerminal: 'Локальный терминал', currentDevice: 'Это устройство', newSession: 'Создать',
@@ -455,40 +526,82 @@ var COPY = {
     noServers: 'Профилей серверов пока нет. Добавьте сервер — пароль сохраняется в зашифрованных учётных данных DSH и подставляется плагином, не проходя через ИИ-сессию.', levels: 'Уровни доступа', openHelp: '[open] Свободный: команды выполняются напрямую, кроме встроенных deny-правил (например, rm -rf /).', guardedHelp: '[guarded] По умолчанию: опасные команды с ask-правилом останавливаются и ждут вашего подтверждения.', lockedHelp: '[locked] Строгий: напрямую выполняются только команды с allow, остальные требуют подтверждения.', requiredFields: 'Название, хост и пользователь обязательны', invalidPort: 'Порт должен быть целым числом от 1 до 65535', emptyRule: 'У правила {n} пустой шаблон команды — заполните или удалите строку', rulePatternPlaceholder: 'Шаблон команды, например rm -rf /var/log/*', ruleActionTitle: 'deny блокирует / ask спрашивает / allow выполняет', denyAction: 'deny блокировать', askAction: 'ask подтверждать', allowAction: 'allow разрешать',
     exampleAllowTip: 'Разрешить очистку логов', exampleDenyTip: 'Навсегда запретить force-push на этом сервере', exampleAskSystemTip: 'Подтверждать управление службами systemd', exampleAskDockerTip: 'Подтверждать удаление контейнеров', newNamePlaceholder: 'prod-web-01', hostPlaceholder: '10.0.0.5 или host.example.com', closeSession: 'Сессия завершена:', unknown: 'Неизвестная причина',
     passwordConfigured: 'Пароль сохранён в учётных данных', passwordNotConfigured: 'Пароль не задан', connection: 'Подключиться',
+    termActions: 'Действия с текстом терминала', copySelection: 'Копировать', pasteClipboard: 'Вставить', selectAll: 'Выбрать всё',
+    copied: 'Выбранный текст скопирован', noSelection: 'Сначала выделите текст для копирования', clipboardReadFailed: 'Не удалось прочитать буфер обмена; используйте меню вставки браузера',
+    clipboardWriteFailed: 'Не удалось скопировать; используйте системное сочетание клавиш', pasteFailed: 'Не удалось вставить; попробуйте ещё раз',
+    termInUse: 'ИИ использует этот терминал; дождитесь завершения или прервите команду', interruptCommand: 'Прервать',
+    enable: 'Разрешить', disable: 'Блокировать', gateEnableTitle: 'Разрешить ИИ в этой сессии подключаться; повторное нажатие вернёт режим с подтверждением.',
+    gateDisableTitle: 'Запретить ИИ в этой сессии подключаться; повторное нажатие вернёт режим с подтверждением.',
+    gateUnsetTitle: 'Решение не принято: перед первым подключением ИИ спросит.', aiUsing: 'ИИ использует:', aiBusy: 'ИИ использует этот сервер', aiBadge: 'ИИ', clickToConnect: 'Нажмите, чтобы подключиться',
   },
   ja: {
     terminal: 'ターミナル', localTerminal: 'ローカルターミナル', currentDevice: 'このデバイス', newSession: '新規', omitted: '… 以前の ', lines: ' 行を省略', dangerPending: '⚠ 危険なコマンドが保留中', matchedRule: '一致したルール:', lockedRule: 'locked モード: コマンドが allowlist に含まれていません', blockedWaiting: ' · ブロック中、判断を待っています', once: '1 回だけ実行', always: 'このコマンドを常に許可', deny: '拒否', exec: '実行', blocked: 'ブロック済み', allowed: '許可済み', closed: '終了', termTheme: 'ターミナルのテーマ: ダーク / ライト', dark: 'ダーク', light: 'ライト', historyEmpty: 'このセッションにはコマンド履歴がありません', noCommand: 'コマンドなし', collapseHistory: '履歴を隠す', history: '履歴', connect: '接続', connecting: '接続中…', sessions: 'セッション', terminalCount: 'ターミナル', servers: 'サーバー', noSessions: 'セッションがありません', noProfiles: 'プロファイルがありません', archivePath: 'プロファイル: 設定 → ', connectFailed: '接続に失敗しました:', selectServer: '左の一覧からサーバーを選択するとリモートセッションを開始できます', noProfile: 'サーバープロファイルがまだありません — 追加するには 設定 → ', closeRemove: '閉じて削除', rename: '名前を変更', remove: '削除', disconnectRemove: '切断して削除', pending: '保留中', ruleExamples: '例:', serverRules: 'サーバーごとのルール', ruleHint: '上から順に照合 · 組み込みルールより優先 · AI のコマンドにのみ適用', ruleHelp1: '*（任意の文字列）と ?（1 文字）でコマンドライン全体を照合します。大文字と小文字は区別せず、sudo / nohup のプレフィックスは取り除かれます。', ruleHelp2: '最初に一致したものが優先されます: deny はブロック、ask は確認、allow は直接実行します（locked モードでは allow ルールが許可リストになります）。', noCustomRules: 'カスタムルールはありません — 一致しないコマンドには組み込みルールと権限レベルが適用されます。下の例から追加できます。', addRule: '+ ルールを追加', editServer: 'サーバーを編集:', newServer: '新しいサーバー',
     name: '名前', host: 'ホスト', port: 'ポート', user: 'ユーザー名', auth: '認証', password: 'パスワード', key: '秘密鍵', agent: 'ssh-agent', keyPath: '秘密鍵のパス', level: '権限レベル', open: 'open（制限なし）', guarded: 'guarded（既定）', locked: 'locked（厳格）', passwordKeep: '設定済み — 変更しない場合は空欄のままにしてください', passwordHint: 'パスワードを入力（暗号化された認証情報に保存され、AI セッションには渡りません）', clearPassword: '保存済みのパスワードを消去', save: '保存', cancel: 'キャンセル', edit: '編集', delete: '削除', noServers: 'サーバープロファイルがまだありません。追加してください。パスワードは DSH の暗号化認証情報に保存され、プラグインが注入するため、AI セッションを通ることはありません。', levels: '権限レベル', openHelp: '[open] 制限なし: 組み込みの deny ルール（rm -rf / など）を除き、コマンドは直接実行されます。', guardedHelp: '[guarded] 既定: 危険な ask ルールでは、確認のため一時停止します。', lockedHelp: '[locked] 厳格: allow ルールに一致するコマンドだけが直接実行され、それ以外はすべて確認が必要です。', requiredFields: '名前、ホスト、ユーザー名は必須です', invalidPort: 'ポートは 1〜65535 の整数で指定してください', emptyRule: 'ルール {n} のコマンドパターンが空です。入力するか削除してください', rulePatternPlaceholder: 'コマンドパターン（例: rm -rf /var/log/*）', ruleActionTitle: 'deny はブロック / ask は確認 / allow は直接実行', denyAction: 'deny ブロック', askAction: 'ask 確認', allowAction: 'allow 実行', exampleAllowTip: 'ログのクリーンアップを許可', exampleDenyTip: 'このサーバーでの強制プッシュを恒久的にブロック', exampleAskSystemTip: 'systemd サービスの管理前に確認', exampleAskDockerTip: 'コンテナの削除前に確認', newNamePlaceholder: 'production-web-01', hostPlaceholder: '10.0.0.5 または host.example.com', closeSession: 'セッションが終了しました:', unknown: '不明な理由', passwordConfigured: 'パスワードは認証情報に保存済み',
     passwordNotConfigured: 'パスワード未設定', connection: '接続',
+    termActions: 'ターミナルのテキスト操作', copySelection: 'コピー', pasteClipboard: '貼り付け', selectAll: 'すべて選択',
+    copied: '選択したテキストをコピーしました', noSelection: 'コピーするテキストを選択してください', clipboardReadFailed: 'クリップボードを読み取れません。ブラウザーの貼り付けメニューを使ってください',
+    clipboardWriteFailed: 'コピーできません。システムのコピーショートカットを使ってください', pasteFailed: '貼り付けに失敗しました。もう一度お試しください',
+    termInUse: 'AI がこのターミナルを使用中です。完了を待つかコマンドを中断してください', interruptCommand: '中断',
+    enable: '許可', disable: 'ブロック', gateEnableTitle: 'このセッションの AI に接続を許可します。もう一度押すと確認を求める設定に戻ります。',
+    gateDisableTitle: 'このセッションの AI に接続を禁止します。もう一度押すと確認を求める設定に戻ります。',
+    gateUnsetTitle: '未設定です。AI は初回接続時に確認します。', aiUsing: 'AI が使用中:', aiBusy: 'AI がこのサーバーを使用中', aiBadge: 'AI', clickToConnect: 'クリックして接続',
   },
   de: {
     terminal: 'Terminal', localTerminal: 'Lokales Terminal', currentDevice: 'Dieses Gerät', newSession: 'Neu', omitted: '… Zuvor ', lines: ' Zeilen ausgelassen', dangerPending: '⚠ Gefährlicher Befehl ausstehend', matchedRule: 'Passende Regel:', lockedRule: 'locked-Modus: Befehl steht nicht auf der Allowlist', blockedWaiting: ' · blockiert, wartet auf Ihre Entscheidung', once: 'Einmal ausführen', always: 'Diesen Befehl immer erlauben', deny: 'Ablehnen', exec: 'Ausführen', blocked: 'Blockiert', allowed: 'Erlaubt', closed: 'Beenden', termTheme: 'Terminal-Design: dunkel / hell', dark: 'Dunkel', light: 'Hell', historyEmpty: 'Kein Befehlsverlauf in dieser Sitzung', noCommand: 'Kein Befehl', collapseHistory: 'Verlauf ausblenden', history: 'Verlauf', connect: 'Verbinden', connecting: 'Verbinde…', sessions: 'Sitzungen', terminalCount: 'Terminals', servers: 'Server', noSessions: 'Keine Sitzungen', noProfiles: 'Keine Profile', archivePath: 'Profile: Einstellungen → ', connectFailed: 'Verbindung fehlgeschlagen:', selectServer: 'Wählen Sie links einen Server aus, um eine Remote-Sitzung zu starten', noProfile: 'Noch kein Serverprofil — fügen Sie eines hinzu: Einstellungen → ', closeRemove: 'Schließen und entfernen', rename: 'Umbenennen', remove: 'Entfernen', disconnectRemove: 'Trennen und entfernen', pending: 'Ausstehend', ruleExamples: 'Beispiele:', serverRules: 'Serverregeln',
     ruleHint: 'In Reihenfolge abgeglichen · hat Vorrang vor eingebauten Regeln · gilt nur für KI-Befehle', ruleHelp1: 'Vergleicht die gesamte Befehlszeile mit * (beliebiger Text) und ? (ein Zeichen), ohne Beachtung der Groß-/Kleinschreibung, und entfernt sudo-/nohup-Präfixe.', ruleHelp2: 'Der erste Treffer entscheidet: deny blockiert, ask fragt nach, allow führt direkt aus (allow-Regeln sind die Whitelist im locked-Modus).', noCustomRules: 'Keine eigenen Regeln — nicht passende Befehle verwenden die eingebauten Regeln und die Berechtigungsstufe. Fügen Sie eine Regel aus den Beispielen unten hinzu.', addRule: '+ Regel hinzufügen', editServer: 'Server bearbeiten:', newServer: 'Neuer Server', name: 'Name', host: 'Host', port: 'Port', user: 'Benutzername', auth: 'Authentifizierung', password: 'Passwort', key: 'Privater Schlüssel', agent: 'ssh-agent', keyPath: 'Pfad zum privaten Schlüssel', level: 'Berechtigungsstufe', open: 'open (freizügig)', guarded: 'guarded (Standard)', locked: 'locked (streng)', passwordKeep: 'Konfiguriert — leer lassen, um beizubehalten', passwordHint: 'Passwort eingeben (in verschlüsselten Anmeldedaten gespeichert, nie in KI-Sitzungen)', clearPassword: 'Gespeichertes Passwort löschen', save: 'Speichern', cancel: 'Abbrechen', edit: 'Bearbeiten', delete: 'Löschen',
     noServers: 'Noch keine Serverprofile. Fügen Sie eines hinzu; Passwörter werden in den verschlüsselten DSH-Anmeldedaten gespeichert und vom Plugin eingesetzt, nie über die KI-Sitzung übertragen.', levels: 'Berechtigungsstufen', openHelp: '[open] Freizügig: Befehle werden direkt ausgeführt, außer bei eingebauten deny-Regeln wie rm -rf /.', guardedHelp: '[guarded] Standard: gefährliche ask-Regeln halten für Ihre Bestätigung an.', lockedHelp: '[locked] Streng: nur allow-Regeln werden direkt ausgeführt; alle anderen Befehle erfordern eine Bestätigung.', requiredFields: 'Name, Host und Benutzername sind erforderlich', invalidPort: 'Port muss eine ganze Zahl von 1 bis 65535 sein', emptyRule: 'Regel {n} hat ein leeres Befehlsmuster; füllen Sie es aus oder entfernen Sie die Regel', rulePatternPlaceholder: 'Befehlsmuster, z. B. rm -rf /var/log/*', ruleActionTitle: 'deny blockiert / ask bestätigt / allow führt direkt aus', denyAction: 'deny — blockieren', askAction: 'ask — bestätigen', allowAction: 'allow — ausführen', exampleAllowTip: 'Log-Bereinigung erlauben', exampleDenyTip: 'Force-Pushes auf diesem Server dauerhaft blockieren', exampleAskSystemTip: 'Vor der Verwaltung von systemd-Diensten bestätigen', exampleAskDockerTip: 'Vor dem Löschen von Containern bestätigen', newNamePlaceholder: 'production-web-01', hostPlaceholder: '10.0.0.5 oder host.example.com',
     closeSession: 'Sitzung beendet:', unknown: 'Unbekannter Grund', passwordConfigured: 'Passwort in den Anmeldedaten gespeichert', passwordNotConfigured: 'Passwort nicht gesetzt', connection: 'Verbinden',
+    termActions: 'Terminal-Textaktionen', copySelection: 'Kopieren', pasteClipboard: 'Einfügen', selectAll: 'Alles auswählen',
+    copied: 'Ausgewählter Text kopiert', noSelection: 'Wählen Sie zuerst Text zum Kopieren aus', clipboardReadFailed: 'Zwischenablage konnte nicht gelesen werden; verwenden Sie das Browser-Menü zum Einfügen',
+    clipboardWriteFailed: 'Kopieren fehlgeschlagen; verwenden Sie die System-Tastenkombination', pasteFailed: 'Einfügen fehlgeschlagen; versuchen Sie es erneut',
+    termInUse: 'Die KI verwendet dieses Terminal; warten Sie oder unterbrechen Sie den Befehl', interruptCommand: 'Unterbrechen',
+    enable: 'Erlauben', disable: 'Sperren', gateEnableTitle: 'Der KI in dieser Sitzung die Verbindung erlauben; erneut klicken, um zur Bestätigungsabfrage zurückzukehren.',
+    gateDisableTitle: 'Der KI in dieser Sitzung die Verbindung sperren; erneut klicken, um zur Bestätigungsabfrage zurückzukehren.',
+    gateUnsetTitle: 'Noch nicht entschieden: Die KI fragt vor der ersten Verbindung.', aiUsing: 'KI verwendet:', aiBusy: 'KI verwendet diesen Server', aiBadge: 'KI', clickToConnect: 'Zum Verbinden klicken',
   },
   fr: {
     terminal: 'Terminal', localTerminal: 'Terminal local', currentDevice: 'Cet appareil', newSession: 'Nouveau', omitted: '… ', lines: ' lignes omises', dangerPending: '⚠ Commande dangereuse en attente', matchedRule: 'Règle correspondante :', lockedRule: 'mode locked : la commande ne figure pas dans la liste autorisée', blockedWaiting: ' · bloquée, en attente de votre décision', once: 'Exécuter une fois', always: 'Toujours autoriser cette commande', deny: 'Refuser', exec: 'Exécuter', blocked: 'Bloquée', allowed: 'Autorisée', closed: 'Quitter', termTheme: 'Thème du terminal : sombre / clair', dark: 'Sombre', light: 'Clair', historyEmpty: 'Aucun historique de commandes dans cette session', noCommand: 'Aucune commande', collapseHistory: 'Masquer l\'historique', history: 'Historique', connect: 'Connecter', connecting: 'Connexion…', sessions: 'Sessions', terminalCount: 'Terminaux', servers: 'Serveurs', noSessions: 'Aucune session', noProfiles: 'Aucun profil', archivePath: 'Profils : Réglages → ', connectFailed: 'Échec de la connexion :', selectServer: 'Sélectionnez un serveur à gauche pour démarrer une session distante', noProfile: 'Aucun profil de serveur pour l\'instant — ajoutez-en un dans Réglages → ', closeRemove: 'Fermer et supprimer', rename: 'Renommer', remove: 'Supprimer', disconnectRemove: 'Déconnecter et supprimer', pending: 'En attente', ruleExamples: 'Exemples :',
     serverRules: 'Règles du serveur', ruleHint: 'Évaluées dans l\'ordre · prioritaires sur les règles intégrées · applicables aux seules commandes de l\'IA', ruleHelp1: 'Correspond à la ligne de commande complète avec * (texte quelconque) et ? (un caractère), sans tenir compte de la casse, après suppression des préfixes sudo / nohup.', ruleHelp2: 'La première correspondance l\'emporte : deny bloque, ask demande confirmation, allow exécute directement (en mode locked, les règles allow forment la liste autorisée).', noCustomRules: 'Aucune règle personnalisée — les commandes sans correspondance utilisent les règles intégrées et le niveau d\'autorisation. Ajoutez-en une à partir des exemples ci-dessous.', addRule: '+ Ajouter une règle', editServer: 'Modifier le serveur :', newServer: 'Nouveau serveur', name: 'Nom', host: 'Hôte', port: 'Port', user: 'Nom d\'utilisateur', auth: 'Authentification', password: 'Mot de passe', key: 'Clé privée', agent: 'ssh-agent', keyPath: 'Chemin de la clé privée', level: 'Niveau d\'autorisation', open: 'open permissif', guarded: 'guarded par défaut', locked: 'locked strict', passwordKeep: 'Défini — laissez vide pour conserver', passwordHint: 'Saisissez le mot de passe (stocké dans les identifiants chiffrés, jamais transmis aux sessions de l\'IA)', clearPassword: 'Effacer le mot de passe enregistré', save: 'Enregistrer', cancel: 'Annuler',
     edit: 'Modifier', delete: 'Supprimer', noServers: 'Aucun profil de serveur pour l\'instant. Ajoutez-en un ; les mots de passe sont stockés dans les identifiants chiffrés de DSH et injectés par le plugin, jamais transmis via la session de l\'IA.', levels: 'Niveaux d\'autorisation', openHelp: '[open] Permissif : les commandes s\'exécutent directement, hormis les règles de refus intégrées comme rm -rf /.', guardedHelp: '[guarded] Par défaut : les règles ask dangereuses s\'interrompent pour demander votre confirmation.', lockedHelp: '[locked] Strict : seules les règles allow s\'exécutent directement ; toutes les autres commandes exigent une confirmation.', requiredFields: 'Le nom, l\'hôte et le nom d\'utilisateur sont obligatoires', invalidPort: 'Le port doit être un entier de 1 à 65535', emptyRule: 'La règle {n} a un motif de commande vide ; complétez-le ou supprimez la règle', rulePatternPlaceholder: 'Motif de commande, par ex. rm -rf /var/log/*', ruleActionTitle: 'deny bloque / ask demande confirmation / allow exécute directement', denyAction: 'deny bloquer', askAction: 'ask confirmer', allowAction: 'allow exécuter', exampleAllowTip: 'Autoriser le nettoyage des journaux', exampleDenyTip: 'Bloquer définitivement les force push sur ce serveur', exampleAskSystemTip: 'Confirmer avant de gérer les services systemd',
     exampleAskDockerTip: 'Confirmer avant de supprimer des conteneurs', newNamePlaceholder: 'production-web-01', hostPlaceholder: '10.0.0.5 ou host.example.com', closeSession: 'Session terminée :', unknown: 'Raison inconnue', passwordConfigured: 'Mot de passe stocké dans les identifiants', passwordNotConfigured: 'Mot de passe non défini', connection: 'Connexion',
+    termActions: 'Actions sur le texte du terminal', copySelection: 'Copier', pasteClipboard: 'Coller', selectAll: 'Tout sélectionner',
+    copied: 'Texte sélectionné copié', noSelection: 'Sélectionnez d’abord le texte à copier', clipboardReadFailed: 'Impossible de lire le presse-papiers ; utilisez le menu de collage du navigateur',
+    clipboardWriteFailed: 'Échec de la copie ; utilisez le raccourci système', pasteFailed: 'Échec du collage ; réessayez',
+    termInUse: 'L’IA utilise ce terminal ; attendez ou interrompez la commande', interruptCommand: 'Interrompre',
+    enable: 'Autoriser', disable: 'Bloquer', gateEnableTitle: 'Autoriser l’IA de cette session à se connecter ; cliquez à nouveau pour rétablir la demande de confirmation.',
+    gateDisableTitle: 'Bloquer l’IA de cette session ; cliquez à nouveau pour rétablir la demande de confirmation.',
+    gateUnsetTitle: 'Aucune décision : l’IA demandera confirmation avant la première connexion.', aiUsing: 'IA en cours d’utilisation :', aiBusy: 'L’IA utilise ce serveur', aiBadge: 'IA', clickToConnect: 'Cliquez pour connecter',
   },
   es: {
     terminal: 'Terminal', localTerminal: 'Terminal local', currentDevice: 'Este dispositivo', newSession: 'Nuevo', omitted: '… Anterior ', lines: ' líneas omitidas', dangerPending: '⚠ Comando peligroso pendiente', matchedRule: 'Regla coincidente:', lockedRule: 'modo locked: el comando no está en la lista de permitidos', blockedWaiting: ' · bloqueado, esperando tu decisión', once: 'Ejecutar una vez', always: 'Permitir siempre este comando', deny: 'Denegar', exec: 'Ejecutar', blocked: 'Bloqueado', allowed: 'Permitido', closed: 'Salir', termTheme: 'Tema del terminal: oscuro / claro', dark: 'Oscuro', light: 'Claro', historyEmpty: 'No hay historial de comandos en esta sesión', noCommand: 'Sin comando', collapseHistory: 'Ocultar historial', history: 'Historial', connect: 'Conectar', connecting: 'Conectando…', sessions: 'Sesiones', terminalCount: 'Terminales', servers: 'Servidores', noSessions: 'No hay sesiones', noProfiles: 'No hay perfiles', archivePath: 'Perfiles: Configuración → ', connectFailed: 'Error de conexión:', selectServer: 'Selecciona un servidor a la izquierda para iniciar una sesión remota', noProfile: 'Aún no hay perfil de servidor — añade uno en Configuración → ', closeRemove: 'Cerrar y eliminar', rename: 'Cambiar nombre', remove: 'Eliminar', disconnectRemove: 'Desconectar y eliminar', pending: 'Pendiente', ruleExamples: 'Ejemplos:',
     serverRules: 'Reglas del servidor', ruleHint: 'Se evalúan en orden · tienen prioridad sobre las integradas · solo se aplican a comandos de la IA', ruleHelp1: 'Coincide con la línea de comandos completa mediante * (cualquier texto) y ? (un carácter), sin distinguir mayúsculas y minúsculas, y omitiendo los prefijos sudo / nohup.', ruleHelp2: 'Gana la primera coincidencia: deny bloquea, ask confirma y allow ejecuta directamente (en modo locked, las reglas allow son la lista de permitidos).', noCustomRules: 'No hay reglas personalizadas — los comandos sin coincidencia usan las reglas integradas y el nivel de permisos. Añade una con los ejemplos de abajo.', addRule: '+ Añadir regla', editServer: 'Editar servidor:', newServer: 'Nuevo servidor', name: 'Nombre', host: 'Host', port: 'Puerto', user: 'Usuario', auth: 'Autenticación', password: 'Contraseña', key: 'Clave privada', agent: 'ssh-agent', keyPath: 'Ruta de la clave privada', level: 'Nivel de permisos', open: 'open permisivo', guarded: 'guarded predeterminado', locked: 'locked estricto', passwordKeep: 'Ya configurada — déjala en blanco para mantenerla', passwordHint: 'Introduce la contraseña (se guarda en credenciales cifradas, nunca en las sesiones de IA)', clearPassword: 'Borrar la contraseña guardada', save: 'Guardar', cancel: 'Cancelar', edit: 'Editar', delete: 'Eliminar',
     noServers: 'Aún no hay perfiles de servidor. Añade uno; las contraseñas se guardan en las credenciales cifradas de DSH y las inyecta el plugin, nunca pasan por la sesión de IA.', levels: 'Niveles de permisos', openHelp: '[open] Permisivo: los comandos se ejecutan directamente salvo las reglas de denegación integradas, como rm -rf /.', guardedHelp: '[guarded] Predeterminado: las reglas ask de riesgo se detienen para que confirmes.', lockedHelp: '[locked] Estricto: solo las reglas allow se ejecutan directamente; el resto de comandos requieren confirmación.', requiredFields: 'Nombre, host y usuario son obligatorios', invalidPort: 'El puerto debe ser un número entero entre 1 y 65535', emptyRule: 'La regla {n} tiene un patrón de comando vacío; complétalo o elimínala', rulePatternPlaceholder: 'Patrón de comando, p. ej. rm -rf /var/log/*', ruleActionTitle: 'deny bloquea / ask confirma / allow ejecuta directamente', denyAction: 'deny bloquea', askAction: 'ask confirma', allowAction: 'allow ejecuta', exampleAllowTip: 'Permitir la limpieza de registros', exampleDenyTip: 'Bloquear permanentemente los force push en este servidor', exampleAskSystemTip: 'Confirmar antes de gestionar servicios systemd', exampleAskDockerTip: 'Confirmar antes de eliminar contenedores', newNamePlaceholder: 'production-web-01', hostPlaceholder: '10.0.0.5 o host.example.com',
     closeSession: 'Sesión finalizada:', unknown: 'Motivo desconocido', passwordConfigured: 'Contraseña guardada en las credenciales', passwordNotConfigured: 'Contraseña no configurada', connection: 'Conectar',
+    termActions: 'Acciones de texto del terminal', copySelection: 'Copiar', pasteClipboard: 'Pegar', selectAll: 'Seleccionar todo',
+    copied: 'Texto seleccionado copiado', noSelection: 'Selecciona primero el texto que quieres copiar', clipboardReadFailed: 'No se pudo leer el portapapeles; usa el menú de pegar del navegador',
+    clipboardWriteFailed: 'No se pudo copiar; usa el atajo del sistema', pasteFailed: 'No se pudo pegar; inténtalo de nuevo',
+    termInUse: 'La IA está usando este terminal; espera o interrumpe el comando', interruptCommand: 'Interrumpir',
+    enable: 'Permitir', disable: 'Bloquear', gateEnableTitle: 'Permitir que la IA de esta sesión se conecte; vuelve a pulsar para pedir confirmación.',
+    gateDisableTitle: 'Bloquear la conexión de la IA de esta sesión; vuelve a pulsar para pedir confirmación.',
+    gateUnsetTitle: 'Sin decidir: la IA preguntará antes de la primera conexión.', aiUsing: 'IA usando:', aiBusy: 'La IA está usando este servidor', aiBadge: 'IA', clickToConnect: 'Haz clic para conectar',
   },
   pt: {
     terminal: 'Terminal', localTerminal: 'Terminal local', currentDevice: 'Este dispositivo', newSession: 'Novo', omitted: '… Anterior ', lines: ' linhas omitidas', dangerPending: '⚠ Comando perigoso pendente', matchedRule: 'Regra correspondente:', lockedRule: 'modo locked: comando fora da lista de permissões', blockedWaiting: ' · bloqueado, aguardando sua decisão', once: 'Executar uma vez', always: 'Sempre permitir este comando', deny: 'Negar', exec: 'Executar', blocked: 'Bloqueado', allowed: 'Permitido', closed: 'Sair', termTheme: 'Tema do terminal: escuro / claro', dark: 'Escuro', light: 'Claro', historyEmpty: 'Nenhum histórico de comandos nesta sessão', noCommand: 'Nenhum comando', collapseHistory: 'Ocultar histórico', history: 'Histórico', connect: 'Conectar', connecting: 'Conectando…', sessions: 'Sessões', terminalCount: 'Terminais', servers: 'Servidores', noSessions: 'Nenhuma sessão', noProfiles: 'Nenhum perfil', archivePath: 'Perfis: Configurações → ', connectFailed: 'Falha na conexão:', selectServer: 'Selecione um servidor à esquerda para iniciar uma sessão remota', noProfile: 'Ainda não há perfil de servidor — adicione um em Configurações → ', closeRemove: 'Fechar e remover', rename: 'Renomear', remove: 'Remover', disconnectRemove: 'Desconectar e remover', pending: 'Pendente', ruleExamples: 'Exemplos:', serverRules: 'Regras do servidor',
     ruleHint: 'Avaliadas em ordem · têm prioridade sobre as regras embutidas · aplicam-se apenas a comandos da IA', ruleHelp1: 'Casa a linha de comando completa com * (qualquer texto) e ? (um caractere), sem diferenciar maiúsculas de minúsculas, removendo prefixos sudo / nohup.', ruleHelp2: 'A primeira correspondência vence: deny bloqueia, ask pede confirmação, allow executa direto (no modo locked, as regras allow formam a lista de permissões).', noCustomRules: 'Nenhuma regra personalizada — comandos sem correspondência usam as regras embutidas e o nível de permissão. Adicione uma a partir dos exemplos abaixo.', addRule: '+ Adicionar regra', editServer: 'Editar servidor:', newServer: 'Novo servidor', name: 'Nome', host: 'Host', port: 'Porta', user: 'Usuário', auth: 'Autenticação', password: 'Senha', key: 'Chave privada', agent: 'ssh-agent', keyPath: 'Caminho da chave privada', level: 'Nível de permissão', open: 'open permissivo', guarded: 'guarded padrão', locked: 'locked estrito', passwordKeep: 'Definida — deixe em branco para manter', passwordHint: 'Digite a senha (armazenada nas credenciais criptografadas, nunca em sessões de IA)', clearPassword: 'Limpar senha salva', save: 'Salvar', cancel: 'Cancelar', edit: 'Editar', delete: 'Excluir',
     noServers: 'Ainda não há perfis de servidor. Adicione um; as senhas ficam nas credenciais criptografadas do DSH e são injetadas pelo plugin, nunca passam pela sessão de IA.', levels: 'Níveis de permissão', openHelp: '[open] Permissivo: os comandos executam direto, exceto pelas regras deny embutidas como rm -rf /.', guardedHelp: '[guarded] Padrão: regras ask perigosas pausam para sua confirmação.', lockedHelp: '[locked] Estrito: apenas regras allow executam direto; todos os outros comandos exigem confirmação.', requiredFields: 'Nome, host e usuário são obrigatórios', invalidPort: 'A porta deve ser um inteiro de 1 a 65535', emptyRule: 'A regra {n} tem um padrão de comando vazio; preencha ou remova a regra', rulePatternPlaceholder: 'Padrão de comando, ex. rm -rf /var/log/*', ruleActionTitle: 'deny bloqueia / ask confirma / allow executa direto', denyAction: 'deny bloquear', askAction: 'ask confirmar', allowAction: 'allow executar', exampleAllowTip: 'Permitir limpeza de logs', exampleDenyTip: 'Bloquear permanentemente force push neste servidor', exampleAskSystemTip: 'Confirmar antes de gerenciar serviços systemd', exampleAskDockerTip: 'Confirmar antes de excluir contêineres', newNamePlaceholder: 'production-web-01', hostPlaceholder: '10.0.0.5 ou host.example.com', closeSession: 'Sessão encerrada:', unknown: 'Motivo desconhecido',
     passwordConfigured: 'Senha armazenada nas credenciais', passwordNotConfigured: 'Senha não definida', connection: 'Conectar',
+    termActions: 'Ações de texto do terminal', copySelection: 'Copiar', pasteClipboard: 'Colar', selectAll: 'Selecionar tudo',
+    copied: 'Texto selecionado copiado', noSelection: 'Selecione primeiro o texto para copiar', clipboardReadFailed: 'Não foi possível ler a área de transferência; use o menu colar do navegador',
+    clipboardWriteFailed: 'Falha ao copiar; use o atalho do sistema', pasteFailed: 'Falha ao colar; tente novamente',
+    termInUse: 'A IA está usando este terminal; aguarde ou interrompa o comando', interruptCommand: 'Interromper',
+    enable: 'Permitir', disable: 'Bloquear', gateEnableTitle: 'Permitir que a IA desta sessão se conecte; clique novamente para voltar a pedir confirmação.',
+    gateDisableTitle: 'Bloquear a conexão da IA desta sessão; clique novamente para voltar a pedir confirmação.',
+    gateUnsetTitle: 'Ainda não decidido: a IA perguntará antes da primeira conexão.', aiUsing: 'IA usando:', aiBusy: 'A IA está usando este servidor', aiBadge: 'IA', clickToConnect: 'Clique para conectar',
   }
 }
 function text(key) {
   var dict = COPY[copyLang()] || COPY.en
-  return dict[key] || key
+  return dict[key] || (COPY.en && COPY.en[key]) || key
 }
 function termLabel() { return text('terminal') }
 function localTerminalLabel() { return text('localTerminal') }
@@ -516,16 +629,23 @@ var removedIds = new Set()
 // 12.5 次/秒的 RPC(≈750 次/分钟)——这是「启用后大量请求」的根因。
 // 现在改为「按需驱动」:
 //   有会话:80ms 拉当前会话快照(终端刷新)+ 约 1s 刷新会话列表;
-//   无会话:仅 5s 低频探测一次(发现 agent 新建的会话,避免完全静默);
+//   无会话且终端视图关闭:5s 低频探测;视图打开:约 1s 探测;
 //   页面隐藏:一个 RPC 都不发;打开终端视图时立即补拉一次。
 var TICK_MS = 80
 var POLL_ACTIVE_MS = 80
 var DISCOVER_ACTIVE_MS = 1040
 var DISCOVER_IDLE_MS = 5000
+var DISCOVER_VIEW_IDLE_MS = 1000
 // 列表请求的在途时间戳(0 = 无在途)。用时间戳而非布尔量:
 // 万一某次请求永不返回,超过 DISCOVER_STALE_MS 也允许重新发起,避免把发现逻辑永久卡死。
 var DISCOVER_STALE_MS = 8000
 var discoverInFlightAt = 0
+var discoverRequestSessionId = null
+var discoverRequestSerial = 0
+var discoverActiveSerial = 0
+var discoverAgain = false
+var netshellViewMounts = 0
+var gatesSig = '[]'
 
 // 浏览器标签页不可见(切走 / 最小化)时暂停全部轮询,后台不产生 RPC。
 function isHidden() {
@@ -584,6 +704,8 @@ function SessionCount() {
     if (s.agentBusy) busyN++
   })
   var label = text('terminalCount') + ': ' + String(liveN)
+  var busyServers = aiBusyServers(screens)
+  if (busyServers.names.length) label += ' · ' + text('aiUsing') + ' ' + busyServers.names.join(', ')
   return h('span', {
     className: 'nsh-session-count' + (busyN ? ' nsh-session-count-busy' : ''),
     title: label,
@@ -658,14 +780,24 @@ function pollOne(id) {
 }
 
 function discoverSessions() {
-  // 串行化:上一次列表请求未返回时跳过本轮,避免慢请求堆积/乱序覆盖。
+  // 串行化列表请求;sessionId 切换期间排队一次当前会话的补拉。
   var now = Date.now()
-  if (discoverInFlightAt && now - discoverInFlightAt < DISCOVER_STALE_MS) return Promise.resolve()
+  var requestSessionId = store.st.sessionId
+  if (discoverInFlightAt && now - discoverInFlightAt < DISCOVER_STALE_MS) {
+    if (discoverRequestSessionId !== requestSessionId) discoverAgain = true
+    return Promise.resolve()
+  }
   discoverInFlightAt = now
-  return host.call('netshell.sessions.list', {}).then(function (r) {
+  discoverRequestSessionId = requestSessionId
+  discoverAgain = false
+  var serial = ++discoverRequestSerial
+  discoverActiveSerial = serial
+  return host.call('netshell.sessions.list', {
+    sessionId: requestSessionId || undefined,
+    activeSessionId: store.st.activeId || undefined
+  }).then(function (r) {
     var list = (r && r.sessions) || []
-    // 先清理宿主已不存在的会话(断开/移除):避免残留 id 被每 80ms 轮询,
-    // 也避免 pollOne 对已消失会话报 handler 失败。
+    // 先清理宿主已不存在的会话,避免残留 id 被持续轮询。
     var present = {}
     for (var p = 0; p < list.length; p++) if (list[p] && list[p].id) present[list[p].id] = true
     var toRemove = []
@@ -682,10 +814,9 @@ function discoverSessions() {
     }
     for (var i = 0; i < list.length; i++) {
       var si = list[i]
-      // 已删除的 id 在途读到旧列表时一律不重新加回,避免「删除后闪现」。
       if (si && si.id && removedIds.has(si.id)) continue
       if (si && si.id && !screens.has(si.id)) {
-        var sc = newScreen(si.serverName || termLabel())
+        var sc = newScreen(si.serverName || termLabel(), si.serverId || null)
         sc.status = si.status || 'connecting'
         screens.set(si.id, sc)
         if (sessOrder.indexOf(si.id) < 0) sessOrder.push(si.id)
@@ -693,29 +824,66 @@ function discoverSessions() {
       if (si && si.id) {
         var cur = screens.get(si.id)
         if (cur) {
-          // 关键:会话可能是工具(agent)创建的,不一定是当前选中会话,
-          // 而 pollOne 只轮询 activeId。status/pending 必须在这里同步,
-          // 否则工具建会话后圆点永远停在首次探测的 connecting,不会转绿。
           cur.status = si.status || cur.status
           cur.pending = si.pending || null
           cur.closedReason = si.closedReason || null
           cur.hint = si.hint || null
           cur.agentBusy = !!si.agentBusy
+          cur.aiCommandActive = !!si.aiCommandActive
+          cur.serverId = si.serverId || cur.serverId
+          if (si.serverName) cur.serverName = si.serverName
         }
       }
     }
     var liveN = 0
     var busyN = 0
-    screens.forEach(function (s) {
+    var busyIds = []
+    var activeCommandIds = []
+    screens.forEach(function (s, id) {
       if (s.status === 'live') liveN++
-      if (s.agentBusy) busyN++
+      if (s.agentBusy) { busyN++; busyIds.push(String(id)) }
+      if (s.aiCommandActive) activeCommandIds.push(String(id))
     })
-    var sig = liveN + ':' + busyN
+    busyIds.sort()
+    activeCommandIds.sort()
+    var busyServers = aiBusyServers(screens)
+    var sig = liveN + ':' + busyN + ':' + busyServers.names.join(',') + ':' + busyIds.join(',') + ':' + activeCommandIds.join(',')
     if (sig !== sessSig) {
       sessSig = sig
       store.set({ tick: store.st.tick + 1 })
     }
-  }).catch(function () {}).then(function () { discoverInFlightAt = 0 })
+    if (requestSessionId === store.st.sessionId) {
+      var nextGates = {}
+      var receivedGates = (r && r.gates) || []
+      for (var gi = 0; gi < receivedGates.length; gi++) {
+        var entry = receivedGates[gi]
+        if (!entry || !entry.serverId) continue
+        if (entry.state === 'allow' || entry.state === 'deny') nextGates[String(entry.serverId)] = entry.state
+      }
+      var pendingIds = Object.keys(store.st.gateBusy || {})
+      for (var pi = 0; pi < pendingIds.length; pi++) {
+        var pendingServerId = pendingIds[pi]
+        if (!store.st.gateBusy[pendingServerId]) continue
+        var pendingState = gateStateOf(store.st.gates, pendingServerId)
+        if (pendingState === 'unset') delete nextGates[pendingServerId]
+        else nextGates[pendingServerId] = pendingState
+      }
+      var nextGatesSig = gateMapSignature(nextGates)
+      if (nextGatesSig !== gatesSig) {
+        gatesSig = nextGatesSig
+        store.set({ gates: nextGates })
+      }
+    }
+  }).catch(function () {}).then(function () {
+    if (discoverActiveSerial !== serial) return
+    discoverInFlightAt = 0
+    discoverRequestSessionId = null
+    discoverActiveSerial = 0
+    if (discoverAgain) {
+      discoverAgain = false
+      void discoverSessions()
+    }
+  })
 }
 
 function setServerConnecting(serverId, connecting, patch) {
@@ -730,6 +898,47 @@ function setServerConnecting(serverId, connecting, patch) {
   store.set(update)
 }
 
+function setServerGate(serverId, state) {
+  var sessionId = store.st.sessionId
+  if (!sessionId || !serverId) return Promise.resolve()
+  var existingBusy = store.st.gateBusy || {}
+  if (existingBusy[serverId]) return Promise.resolve()
+  var oldState = gateStateOf(store.st.gates, serverId)
+  var nextBusy = {}
+  var busyIds = Object.keys(existingBusy)
+  for (var i = 0; i < busyIds.length; i++) if (existingBusy[busyIds[i]]) nextBusy[busyIds[i]] = true
+  nextBusy[serverId] = true
+  var optimisticGates = copyGateMap(store.st.gates)
+  if (state === 'allow' || state === 'deny') optimisticGates[serverId] = state
+  else delete optimisticGates[serverId]
+  gatesSig = gateMapSignature(optimisticGates)
+  store.set({ gates: optimisticGates, gateBusy: nextBusy })
+  return host.call('netshell.gates.set', { sessionId: sessionId, serverId: serverId, state: state })
+    .then(function (r) {
+      if (store.st.sessionId !== sessionId) return
+      var finalState = r && (r.state === 'allow' || r.state === 'deny' || r.state === 'unset') ? r.state : state
+      var finalGates = copyGateMap(store.st.gates)
+      if (finalState === 'allow' || finalState === 'deny') finalGates[serverId] = finalState
+      else delete finalGates[serverId]
+      var finalBusy = {}
+      var currentBusyIds = Object.keys(store.st.gateBusy || {})
+      for (var j = 0; j < currentBusyIds.length; j++) if (store.st.gateBusy[currentBusyIds[j]] && currentBusyIds[j] !== serverId) finalBusy[currentBusyIds[j]] = true
+      gatesSig = gateMapSignature(finalGates)
+      store.set({ gates: finalGates, gateBusy: finalBusy })
+    })
+    .catch(function () {
+      if (store.st.sessionId !== sessionId) return
+      var restoredGates = copyGateMap(store.st.gates)
+      if (oldState === 'unset') delete restoredGates[serverId]
+      else restoredGates[serverId] = oldState
+      var restoredBusy = {}
+      var currentIds = Object.keys(store.st.gateBusy || {})
+      for (var k = 0; k < currentIds.length; k++) if (store.st.gateBusy[currentIds[k]] && currentIds[k] !== serverId) restoredBusy[currentIds[k]] = true
+      gatesSig = gateMapSignature(restoredGates)
+      store.set({ gates: restoredGates, gateBusy: restoredBusy })
+    })
+}
+
 function connectionLoading() {
   return h('span', { className: 'nsh-connecting', role: 'status', 'aria-live': 'polite' },
     h('span', { className: 'nsh-spinner', 'aria-hidden': true }), text('connecting'))
@@ -741,7 +950,7 @@ function doConnect(server) {
   if (connecting[server.id]) return Promise.resolve()
   setServerConnecting(server.id, true, { connectError: null })
   return host.call('netshell.connect', { serverId: server.id }).then(function (r) {
-    screens.set(r.id, newScreen(server.name))
+    screens.set(r.id, newScreen(server.name, server.id))
     if (sessOrder.indexOf(r.id) < 0) sessOrder.push(r.id)
     setServerConnecting(server.id, false, { activeId: r.id })
     pollOne(r.id)
@@ -755,7 +964,7 @@ function doConnect(server) {
 function doLocalConnect() {
   store.set({ connectError: null })
   host.call('netshell.local.connect', {}).then(function (r) {
-    screens.set(r.id, newScreen(localTerminalLabel()))
+    screens.set(r.id, newScreen(localTerminalLabel(), 'local'))
     if (sessOrder.indexOf(r.id) < 0) sessOrder.push(r.id)
     store.set({ activeId: r.id })
     pollOne(r.id)
@@ -800,6 +1009,46 @@ function spanStyle(s) {
   return out
 }
 
+function termSelection(node) {
+  if (!node || typeof window === 'undefined' || typeof window.getSelection !== 'function') return ''
+  var selection = window.getSelection()
+  if (!selection || selection.isCollapsed || selection.rangeCount < 1) return ''
+  var range = selection.getRangeAt(0)
+  if (range.commonAncestorContainer !== node && !node.contains(range.commonAncestorContainer)) return ''
+  return selection.toString()
+}
+
+function selectTermContents(node) {
+  if (!node || typeof window === 'undefined' || typeof document === 'undefined') return
+  var selection = window.getSelection()
+  if (!selection) return
+  var range = document.createRange()
+  range.selectNodeContents(node)
+  selection.removeAllRanges()
+  selection.addRange(range)
+  if (typeof node.focus === 'function') node.focus()
+}
+
+function sendTermInput(id, data) {
+  if (typeof data !== 'string' || data.length === 0) return Promise.resolve()
+  var chain = Promise.resolve()
+  var offset = 0
+  while (offset < data.length) {
+    var end = Math.min(offset + 4096, data.length)
+    if (end < data.length) {
+      var last = data.charCodeAt(end - 1)
+      var next = data.charCodeAt(end)
+      if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end--
+    }
+    var chunk = data.slice(offset, end)
+    chain = chain.then((function (part) {
+      return function () { return host.call('netshell.input', { id: id, data: part }) }
+    })(chunk))
+    offset = end
+  }
+  return chain.then(function () { return pollOne(id) })
+}
+
 function TermView(props) {
   var sc = props.sc
   var id = props.id
@@ -807,6 +1056,12 @@ function TermView(props) {
   var nodeState = React.useState(null)
   var node = nodeState[0]
   var setNode = nodeState[1]
+  var pasteNodeState = React.useState(null)
+  var pasteNode = pasteNodeState[0]
+  var setPasteNode = pasteNodeState[1]
+  var noticeState = React.useState('')
+  var clipboardNotice = noticeState[0]
+  var setClipboardNotice = noticeState[1]
   // 是否跟随最新输出(贴底)。首次打开某个会话默认贴底,
   // 这样能看到最新命令行而不是历史顶部;若用户此前手动滚到过别处,
   // 则按记忆恢复(见 termScroll)。
@@ -823,7 +1078,7 @@ function TermView(props) {
   })
   React.useEffect(function () { if (node) node.focus() }, [node])
   React.useEffect(function () {
-    if (!node) return
+    if (!node || termSelection(node)) return
     var pending = pendingRestoreRef.current
     if (pending) {
       // 先停在用户上次的位置,避免等待首轮快照时闪到顶部。
@@ -861,13 +1116,94 @@ function TermView(props) {
       saveTermScroll(id, stuckToBottom(node), node.scrollTop, sc.contentRev)
     }
   }, [node])
+  var copySelected = function () {
+    var selected = termSelection(node)
+    if (!selected) { setClipboardNotice(text('noSelection')); return }
+    var finish = function (ok) { setClipboardNotice(ok ? text('copied') : text('clipboardWriteFailed')) }
+    var fallback = function () {
+      var ok = false
+      try { ok = typeof document.execCommand === 'function' && document.execCommand('copy') } catch (_) {}
+      finish(ok)
+    }
+    var clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null
+    if (clipboard && typeof clipboard.writeText === 'function') {
+      try {
+        clipboard.writeText(selected).then(function () { finish(true) }, fallback)
+      } catch (_) { fallback() }
+    } else fallback()
+  }
+  var sendPaste = function (value) {
+    if (sc.aiCommandActive) { setClipboardNotice(text('termInUse')); return Promise.resolve() }
+    if (!value) { setClipboardNotice(''); return Promise.resolve() }
+    setClipboardNotice('')
+    return sendTermInput(id, value).catch(function (e) {
+      setClipboardNotice(String((e && e.message) || text('pasteFailed')))
+    })
+  }
+  var pasteClipboard = function () {
+    if (sc.aiCommandActive) { setClipboardNotice(text('termInUse')); return }
+    var clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null
+    if (!clipboard || typeof clipboard.readText !== 'function') {
+      setClipboardNotice(text('clipboardReadFailed'))
+      return
+    }
+    try {
+      clipboard.readText().then(sendPaste, function () { setClipboardNotice(text('clipboardReadFailed')) })
+    } catch (_) { setClipboardNotice(text('clipboardReadFailed')) }
+  }
+  var armNativePaste = function () {
+    if (!pasteNode) return false
+    setClipboardNotice('')
+    try { pasteNode.value = ''; pasteNode.focus() } catch (_) { return false }
+    window.setTimeout(function () {
+      if (document.activeElement === pasteNode && node) node.focus()
+    }, 1000)
+    return true
+  }
+  var onPaste = function (e) {
+    var transfer = e.clipboardData
+    e.preventDefault()
+    if (!transfer || typeof transfer.getData !== 'function') { pasteClipboard(); return }
+    var value = ''
+    try { value = transfer.getData('text/plain') || '' } catch (_) {}
+    void sendPaste(value).then(function () { if (node) node.focus() })
+  }
   var onKeyDown = function (e) {
+    var key = String(e.key || '').toLowerCase()
+    var modifier = e.ctrlKey || e.metaKey
+    if ((e.metaKey && key === 'a') || (e.ctrlKey && e.shiftKey && key === 'a')) {
+      e.preventDefault()
+      selectTermContents(node)
+      setClipboardNotice('')
+      return
+    }
+    if ((modifier && key === 'v') || (e.shiftKey && e.key === 'Insert')) {
+      if (sc.aiCommandActive) {
+        e.preventDefault()
+        setClipboardNotice(text('termInUse'))
+      } else if (!armNativePaste()) {
+        e.preventDefault()
+        pasteClipboard()
+      }
+      return
+    }
+    if (modifier && e.shiftKey && key === 'c') {
+      e.preventDefault()
+      copySelected()
+      return
+    }
+    if (modifier && key === 'c' && termSelection(node)) return
+    if (e.metaKey && key === 'c') return
     var data = keyToData(e)
     if (data !== null && data !== undefined) {
       e.preventDefault()
+      if (sc.aiCommandActive && data !== '\u0003') {
+        setClipboardNotice(text('termInUse'))
+        return
+      }
       host.call('netshell.input', { id: id, data: data })
         .then(function () { return pollOne(id) })
-        .catch(function () {})
+        .catch(function (error) { setClipboardNotice(String((error && error.message) || text('termInUse'))) })
     }
   }
   var view = sc.lines.slice(-400)
@@ -905,7 +1241,33 @@ function TermView(props) {
   }
   if (!placed) liveEls.push(h('span', { key: 'curEnd', className: 'nsh-cursor' }, ' '))
   children.push(h('div', { key: 'live', className: 'nsh-line' }, liveEls))
-  return h('div', { className: 'nsh-term ' + th.cls, tabIndex: 0, ref: setNode, onKeyDown: onKeyDown, onScroll: onScroll }, children)
+  var actionButton = function (key, action) {
+    var label = text(key)
+    return h('button', {
+      type: 'button', className: 'nsh-term-action', title: label,
+      onMouseDown: function (e) { e.preventDefault() }, onClick: action
+    }, label)
+  }
+  return h('div', { className: 'nsh-term-wrap' },
+    h('textarea', {
+      className: 'nsh-paste-sink', tabIndex: -1, ref: setPasteNode,
+      'aria-hidden': true, 'aria-label': text('pasteClipboard'), onPaste: onPaste,
+      onKeyDown: function (e) { if (e.key === 'Escape' && node) { e.preventDefault(); node.focus() } }
+    }),
+    h('div', { className: 'nsh-term-actions', role: 'toolbar', 'aria-label': text('termActions') },
+      actionButton('copySelection', copySelected),
+      actionButton('pasteClipboard', pasteClipboard),
+      actionButton('selectAll', function () { selectTermContents(node); setClipboardNotice('') }),
+      sc.aiCommandActive ? actionButton('interruptCommand', function () {
+        host.call('netshell.input', { id: id, data: '\u0003' })
+          .then(function () { return pollOne(id) })
+          .catch(function (error) { setClipboardNotice(String((error && error.message) || text('termInUse'))) })
+      }) : null,
+      h('span', { className: 'nsh-term-notice', 'aria-live': 'polite' }, clipboardNotice)),
+    h('div', {
+      className: 'nsh-term ' + th.cls, tabIndex: 0, ref: setNode,
+      'aria-label': termLabel(), onKeyDown: onKeyDown, onPaste: onPaste, onScroll: onScroll
+    }, children))
 }
 
 function PendingBanner(props) {
@@ -1006,6 +1368,7 @@ function SessionRow(props) {
   var st = store.st
   var s = screens.get(id)
   var on = id === st.activeId
+  var aiBusy = !!(s && s.agentBusy)
   var ed = React.useState(null)
   var editing = ed[0]
   var setEditing = ed[1]
@@ -1020,8 +1383,9 @@ function SessionRow(props) {
       }
       store.set({ tick: store.st.tick + 1 })
     }
-    return h('div', { className: 'nsh-srow nsh-srow-on' },
+    return h('div', { className: 'nsh-srow nsh-srow-on' + (aiBusy ? ' nsh-srow-ai' : '') },
       h('span', { className: 'nsh-dot', style: { background: statusColor(s.status) } }),
+      aiBusy ? h('span', { className: 'nsh-ai-badge', title: text('aiBusy') }, text('aiBadge')) : null,
       h('input', {
         className: 'nsh-sedit',
         autoFocus: true,
@@ -1036,7 +1400,7 @@ function SessionRow(props) {
       }))
   }
   return h('div', {
-    className: 'nsh-srow' + (on ? ' nsh-srow-on' : '') + (dragOverId === id ? ' nsh-srow-drop' : ''),
+    className: 'nsh-srow' + (on ? ' nsh-srow-on' : '') + (dragOverId === id ? ' nsh-srow-drop' : '') + (aiBusy ? ' nsh-srow-ai' : ''),
     draggable: true,
     title: s.label || s.serverName,
     onClick: function () { store.set({ activeId: id }) },
@@ -1076,6 +1440,7 @@ function SessionRow(props) {
   },
     h('span', { className: 'nsh-dot', style: { background: statusColor(s.status) } }),
     h('span', { className: 'nsh-srow-main' }, s.label || s.serverName),
+    aiBusy ? h('span', { className: 'nsh-ai-badge', title: text('aiBusy') }, text('aiBadge')) : null,
     s.status === 'connecting' ? connectionLoading() : null,
     s.pending ? h('span', { className: 'nsh-badge', style: badgeColor('ask-allow') }, text('pending')) : null,
     h('span', { className: 'nsh-srow-actions' },
@@ -1103,27 +1468,67 @@ function sideServerRows(st) {
     h('span', { className: 'nsh-dot', style: { background: TK.ok } }),
     h('span', { className: 'nsh-srow-main' }, localTerminalLabel()),
     h('span', { className: 'nsh-meta' }, newSessionLabel()))
+  var aiBusy = aiBusyServers(screens).ids
   var remote = st.servers.map(function (s) {
     var connecting = !!(st.connectingServers && st.connectingServers[s.id])
+    var gate = gateStateOf(st.gates, s.id)
+    var gateBusy = !!(st.gateBusy && st.gateBusy[s.id]) || !st.sessionId
+    var rowTitle = connecting ? text('connecting') : s.user + '@' + s.host + ':' + s.port + ' · ' + text('clickToConnect')
+    var gateTitle = gate === 'unset' ? text('gateUnsetTitle') : (gate === 'allow' ? text('gateEnableTitle') : text('gateDisableTitle'))
     return h('div', {
       key: s.id,
-      className: 'nsh-srow' + (connecting ? ' nsh-srow-connecting' : ''),
+      className: 'nsh-srow' + (connecting ? ' nsh-srow-connecting' : '') + (aiBusy[s.id] ? ' nsh-srow-ai' : ''),
       onClick: connecting ? undefined : function () { doConnect(s) },
-      title: connecting ? text('connecting') : s.user + '@' + s.host + ':' + s.port,
+      title: rowTitle,
       'aria-busy': connecting ? 'true' : undefined
     },
       h('span', { className: 'nsh-dot', style: { background: connecting ? TK.warn : TK.t3 } }),
       h('span', { className: 'nsh-srow-main' }, s.name),
-      connecting ? connectionLoading() : h('span', { className: 'nsh-meta' }, text('connection')))
+      connecting ? connectionLoading() : h('span', { className: 'nsh-meta' }, text('connection')),
+      h('span', { className: 'nsh-gates', title: gateTitle },
+        h('button', {
+          type: 'button',
+          className: 'nsh-gate-btn' + (gate === 'allow' ? ' nsh-gate-allow' : ''),
+          title: text('gateEnableTitle'),
+          'aria-pressed': gate === 'allow',
+          disabled: gateBusy,
+          onClick: function (e) {
+            e.stopPropagation()
+            var current = gateStateOf(store.st.gates, s.id)
+            void setServerGate(s.id, current === 'allow' ? 'unset' : 'allow')
+          }
+        }, text('enable')),
+        h('button', {
+          type: 'button',
+          className: 'nsh-gate-btn' + (gate === 'deny' ? ' nsh-gate-deny' : ''),
+          title: text('gateDisableTitle'),
+          'aria-pressed': gate === 'deny',
+          disabled: gateBusy,
+          onClick: function (e) {
+            e.stopPropagation()
+            var current = gateStateOf(store.st.gates, s.id)
+            void setServerGate(s.id, current === 'deny' ? 'unset' : 'deny')
+          }
+        }, text('disable'))))
   })
   return [local].concat(remote)
 }
 
-function NetshellView() {
+function NetshellView(props) {
   var st = useStore()
+  var sessionId = props && props.sessionId !== undefined && props.sessionId !== null
+    ? String(props.sessionId) : null
   React.useEffect(function () {
-    // 打开终端视图即刷新:列表 + 当前会话,无需等下一次空闲心跳。
+    gatesSig = '[]'
+    store.set({ sessionId: sessionId, gates: {}, gateBusy: {} })
     void discoverSessions()
+  }, [sessionId])
+  React.useEffect(function () {
+    netshellViewMounts++
+    return function () { netshellViewMounts = Math.max(0, netshellViewMounts - 1) }
+  }, [])
+  React.useEffect(function () {
+    // 打开终端视图时刷新当前会话与服务器列表。
     var id = store.st.activeId
     if (id) void pollOne(id)
     void refreshServers()
@@ -1378,11 +1783,12 @@ return {
     ctx.effect(function () { return styles.insert(CSS) })
     // 自适应轮询(取代旧的固定 80ms 全局 interval):
     //   · 有会话 → 80ms 拉当前会话快照 + ~1s 刷新会话列表;
-    //   · 无会话 → 仅 5s 探测一次列表;
+    //   · 无会话且终端视图打开 → 约 1s 探测列表;关闭时恢复 5s;
     //   · 页面不可见 → 一次 RPC 都不发。
     ctx.effect(function () {
       var pollAcc = 0
       var discoverAcc = 0
+      var idleViewOpen = false
       var onVisibility = function () {
         if (isHidden()) return
         // 页面重新可见:下一 tick 立刻补一轮(会话快照 + 列表)。
@@ -1402,10 +1808,16 @@ return {
           if (discoverAcc >= DISCOVER_ACTIVE_MS) { discoverAcc = 0; void discoverSessions() }
           return
         }
-        // 空闲:没有任何会话(没连主机,也没被 agent 创建过)。
+        // 空闲时视图打开用约 1s 探测;视图关闭仍保持 5s 低频。
         pollAcc = 0
+        var viewOpen = netshellViewMounts > 0
+        if (viewOpen !== idleViewOpen) {
+          idleViewOpen = viewOpen
+          discoverAcc = 0
+        }
         discoverAcc += TICK_MS
-        if (discoverAcc >= DISCOVER_IDLE_MS) { discoverAcc = 0; void discoverSessions() }
+        var idleDiscoverMs = netshellViewMounts > 0 ? DISCOVER_VIEW_IDLE_MS : DISCOVER_IDLE_MS
+        if (discoverAcc >= idleDiscoverMs) { discoverAcc = 0; void discoverSessions() }
       }, TICK_MS)
       return function () {
         if (typeof stop === 'function') stop()
@@ -1417,7 +1829,7 @@ return {
     slots.inject('conversation.view', function () {
       return slots.register(
         { name: 'conversation.view', id: 'netshell', order: 20, label: tabLabelEl },
-        function () { return NetshellView() })
+        function (props) { return NetshellView(props) })
     })
     slots.inject('conversation.session.header.actions', function () {
       return slots.register(
