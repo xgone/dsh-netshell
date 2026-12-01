@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.6.8] - 2026-12-01
+
 ### 新增
 
 - **会话级服务器权限(三态门禁)**:每个 (DSH 对话会话, 服务器) 有一个门禁,`unset`(默认,AI 首次连接先弹确认卡)/ `allow`(直接连接,不再弹卡)/ `deny`(直接返回 `blocked: true, action: 'session-disabled'`,不弹卡、不建 SSH、不产生会话)。会话即 Agent id:Host 侧 `exec.agent.id` 与客户端 slot 的 `sessionId` 是同一个值。门禁只约束 AI,用户在面板里手动连接不受 `deny` 影响。
