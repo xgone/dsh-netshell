@@ -8,6 +8,10 @@ This page records user-facing feature updates. For implementation constraints an
 - Local terminal commands should use DSH's built-in local terminal tool, not `netshell_run`; NetShell's model tools are only for remote servers explicitly specified by the user. On Windows, the local terminal prefers PowerShell/pwsh/cmd, avoiding mistaking the `bash.exe` WSL launcher for a usable Bash.
 - Remote SSH supports the OpenSSH Client on Windows 10/11; automatic Windows password injection requires an OpenSSH that supports `SSH_ASKPASS_REQUIRE=force` (8.7+ recommended).
 
+## 0.6.9 · 2026-12-01
+
+- **修复 AI 命令结果未显示**：命令已在终端执行时，DSH 现在能正常接收并显示结果。
+
 ## 0.6.8 · 2026-12-01
 
 - **每台服务器可以单独「启用 / 禁用」**：终端 Tab 左侧每个远程服务器行新增两个小按钮，决定「当前这个对话会话里的 AI」能不能连这台服务器。默认不设置，AI 第一次使用会先问你；点「启用」之后 AI 直接连接、不再打扰；点「禁用」之后 AI 直接被拒绝，连 SSH 都不会尝试。再点一次已经点亮的按钮，就回到「先询问」。

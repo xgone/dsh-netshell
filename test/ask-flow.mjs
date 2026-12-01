@@ -243,6 +243,7 @@ fakeUQ.releaseConnection('允许本次连接')
 let r = await firstRun
 const concurrentResult = await concurrentRun
 ok(r.ok === true && String(r.output).includes('ok-output'), 'A0: 允许连接后才执行远程命令')
+ok(Object.keys(r).every((key) => r[key] !== undefined), 'A0: 成功返回值不含 undefined 字段，符合 Host 工具 JSON 契约')
 ok(terminalSpecs[0] && terminalSpecs[0].terminalType === 'xterm-256color', 'A0: 远程终端声明 terminalType')
 ok(concurrentResult.action === 'busy', 'A0: 同一 PTY 的并发 AI 命令被串行保护')
 ok(outputIteratorCalls === spawnTerminalCalls, 'A0: 每个终端只创建一个输出迭代器')
