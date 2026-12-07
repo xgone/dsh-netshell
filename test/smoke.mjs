@@ -67,8 +67,11 @@ const customIndexRows = []
 for (const listener of customRows) listener(customIndexRows)
 ok(customRoutePath === '/custom/rpc' && customIndexRows.some(row => row.value === '/custom/rpc'), '自定义 RPC 路径同步到 Host 与 boot injection')
 ok(registeredTools.netshell_servers && registeredTools.netshell_run, 'netshell_servers / netshell_run 已注册')
-ok(registeredTools.netshell_servers.environment === 'independent', 'netshell_servers 声明 environment=independent(不跟随会话执行环境)')
-ok(registeredTools.netshell_run.environment === 'explicit', 'netshell_run 声明 environment=explicit(目标由 server 参数指定)')
+// environment 元数据只在 DSH 0.2.3+ 的 dsh-tools 中保留;旧版 defineTool 会丢弃未知字段,
+// 因此这里验证生成物里的声明本身,而不是经具体版本 defineTool 归一化后的对象。
+const hostLibSource = readFileSync(join(root, 'lib/index.js'), 'utf8')
+ok(/netshell_servers:\s*'independent'/.test(hostLibSource) && /netshell_run:\s*'explicit'/.test(hostLibSource), '工具声明 environment 元数据(servers=independent / run=explicit)')
+ok((hostLibSource.match(/environment:\s*TOOL_ENVIRONMENT\./g) || []).length === 2, '两个工具定义都传入 environment 字段')
 
 // 服务器侧直连工具执行(过 defineTool 归一化后的定义)
 const toolResult = await registeredTools.netshell_servers.execute({})
