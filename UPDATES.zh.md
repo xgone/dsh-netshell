@@ -8,6 +8,11 @@
 - 本地终端命令应使用 DSH 内置本地终端工具，不要通过 `netshell_run` 执行；NetShell 的模型工具只用于用户明确指定的远程服务器。Windows 本地终端优先选择 PowerShell/pwsh/cmd，避免把 `bash.exe` 的 WSL 启动器误当作可用 Bash。
 - 远程 SSH 支持 Windows 10/11 的 OpenSSH Client；Windows 密码自动注入要求支持 `SSH_ASKPASS_REQUIRE=force` 的 OpenSSH（建议 8.7+）。
 
+## 0.6.10 · 2026-12-07
+
+- **兼容 DSH 0.2.3 的远程执行环境**：当会话切到 DSH 官方「环境」里的远端主机时，NetShell 的 `netshell_run` 仍可用你配置的服务器执行命令，不再被当作“只支持本机”的工具而拒绝；`netshell_servers` 也照常列出你的服务器档案。旧版 DSH 上行为不变。
+- 说明：官方执行环境自带远程文件读写、搜索与程序化调用；NetShell 继续专注“带命令护栏、与人工共用一个终端”的远程终端体验，两者可以并存。
+
 ## 0.6.6 · 2026-11-02
 
 - **打开终端直接看到最新命令行**：不再停在历史顶部；首屏自动贴到底部。

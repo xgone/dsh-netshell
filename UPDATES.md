@@ -8,6 +8,11 @@ This page records user-facing feature updates. For implementation constraints an
 - Local terminal commands should use DSH's built-in local terminal tool, not `netshell_run`; NetShell's model tools are only for remote servers explicitly specified by the user. On Windows, the local terminal prefers PowerShell/pwsh/cmd, avoiding mistaking the `bash.exe` WSL launcher for a usable Bash.
 - Remote SSH supports the OpenSSH Client on Windows 10/11; automatic Windows password injection requires an OpenSSH that supports `SSH_ASKPASS_REQUIRE=force` (8.7+ recommended).
 
+## 0.6.10 · 2026-12-07
+
+- **Compatible with the DSH 0.2.3 execution Environment**: when a session switches to a remote host in DSH's built-in Environment, `netshell_run` still runs commands on your configured servers instead of being rejected as a local-only tool, and `netshell_servers` keeps listing your server profiles. Behavior on older DSH versions is unchanged.
+- Note: the official Environment already provides remote file read/write, search, and programmatic calls; NetShell stays focused on a guarded remote terminal shared with the human operator, and the two can coexist.
+
 ## 0.6.9 · 2026-12-01
 
 - **修复 AI 命令结果未显示**：命令已在终端执行时，DSH 现在能正常接收并显示结果。

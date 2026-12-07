@@ -67,6 +67,8 @@ const customIndexRows = []
 for (const listener of customRows) listener(customIndexRows)
 ok(customRoutePath === '/custom/rpc' && customIndexRows.some(row => row.value === '/custom/rpc'), '自定义 RPC 路径同步到 Host 与 boot injection')
 ok(registeredTools.netshell_servers && registeredTools.netshell_run, 'netshell_servers / netshell_run 已注册')
+ok(registeredTools.netshell_servers.environment === 'independent', 'netshell_servers 声明 environment=independent(不跟随会话执行环境)')
+ok(registeredTools.netshell_run.environment === 'explicit', 'netshell_run 声明 environment=explicit(目标由 server 参数指定)')
 
 // 服务器侧直连工具执行(过 defineTool 归一化后的定义)
 const toolResult = await registeredTools.netshell_servers.execute({})

@@ -4,6 +4,12 @@
 
 ## [未发布]
 
+## [0.6.10] - 2026-12-07
+
+### 适配
+
+- **兼容 DSH 0.2.3 的执行环境（Environment）**：为 `netshell_servers` / `netshell_run` 声明 DSH 0.2.3 新增的工具环境元数据——`netshell_servers` 为 `independent`（自行读取插件档案，不跟随会话执行环境），`netshell_run` 为 `explicit`（目标服务器由自身 `server` 参数指定）。此前两者缺省表示“仅本机”，当会话切换到官方远端执行环境后会被拒绝为 `ENVIRONMENT_UNSUPPORTED`；声明后 `netshell_run` 在任一会话执行环境中仍可按 `server` 参数连到插件管理的服务器。旧版 DSH 的 `dsh-tools` 不认识该字段，原样忽略，行为不变。
+
 ## [0.6.9] - 2026-12-01
 
 ### 修复
