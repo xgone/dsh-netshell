@@ -62,6 +62,7 @@ const hostTemplate = `/**
  * required tools service. Resolve it from the DSH host entry first instead.
  */
 import { createRequire as createHostRequire } from 'node:module'
+import { readFileSync as readHostManifest } from 'node:fs'
 import { pathToFileURL as hostFileUrl } from 'node:url'
 
 async function loadHostDshTools() {
@@ -80,8 +81,28 @@ const defineTool = hostDshTools.defineTool
 
 const name = 'netshell'
 
+/**
+ * DSH 0.3 的 connection.admit 会把凭据校验交给子服务
+ * connection.authentication;消费者必须显式注入它,否则调用时 Cordis 抛
+ * "cannot get property connection.authentication without inject"。0.2 没有这个
+ * 子服务,无条件注入会让插件永远等不到依赖,因此按宿版本决定。
+ */
+function hostNeedsConnectionAuthentication() {
+  const hostEntry = process.argv[1]
+  if (!hostEntry) return false
+  try {
+    const manifest = createHostRequire(hostEntry).resolve('@deepseek-ai/dsh/package.json')
+    const { version } = JSON.parse(readHostManifest(manifest, 'utf8'))
+    const [major, minor] = String(version).split('.').map((part) => Number.parseInt(part, 10))
+    return major > 0 || (major === 0 && minor >= 3)
+  } catch {
+    return false
+  }
+}
+
 /** 静态 loader 需要的服务:动态注入的三项 + 工具注册表 + Web 路由表 + 连接认证。 */
-const inject = ['subprocess', 'credentials', 'timer', 'tools', 'webServer', 'connection']
+const inject = ['subprocess', 'credentials', 'timer', 'tools', 'webServer', 'connection',
+  ...hostNeedsConnectionAuthentication() ? ['connection.authentication'] : []]
 
 /**
  * @param {import('@deepseek-ai/cordis').Context} ctx

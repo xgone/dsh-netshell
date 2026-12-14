@@ -10,10 +10,10 @@
 <p align="center"><a href="README.md">中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <strong>Português</strong></p>
 
 <p align="center">
-  <img src="assets/social-preview.png" alt="DSH-NetShell — terminal SSH local e remoto com proteção" width="720" />
+  <img src="assets/social-preview.png" alt="DSH-NetShell — terminal SSH remoto com proteção" width="720" />
 </p>
 
-<p align="center"><strong>Um terminal SSH local e remoto com proteção para o DeepSeek Harness</strong></p>
+<p align="center"><strong>Um terminal SSH remoto com proteção para o DeepSeek Harness</strong></p>
 
 O DSH-NetShell permite gerenciar servidores, usar um terminal ao vivo e manter um ponto de controle humano claro antes que comandos de risco sejam executados no DSH. A entrada humana e as ações da IA compartilham o mesmo protetor de comandos. Os textos da interface seguem a locale da interface do DSH — chinês, inglês, japonês, espanhol, francês, alemão, russo ou português.
 
@@ -21,10 +21,9 @@ O DSH-NetShell permite gerenciar servidores, usar um terminal ao vivo e manter u
 
 | Recurso | O que você obtém |
 | --- | --- |
-| Terminal local | Inicie `bash`, `sh`, PowerShell ou `cmd` no dispositivo atual sem configurar SSH; no Windows, prefira PowerShell/pwsh/cmd |
 | SSH remoto | Gerencie hosts, portas, usuários e autenticação com várias sessões; suporta o Windows OpenSSH Client |
 | Proteção de comandos | `allow` executa imediatamente, `ask` aguarda aprovação, `deny` bloqueia |
-| Execução visível | A entrada humana e os comandos da IA aparecem no mesmo painel de terminal ao vivo |
+| Execução visível | A entrada humana e os comandos da IA aparecem no mesmo painel de terminal remoto ao vivo |
 | Isolamento de credenciais | As senhas SSH ficam no armazenamento criptografado do DSH e nunca entram em mensagens da IA, resultados de ferramentas ou logs |
 | Histórico de comandos | Veja contagens de executados, bloqueados e permitidos, além do registro de cada decisão |
 | Idioma da interface | Chinês, inglês, japonês, espanhol, francês, alemão, russo ou português, seguindo a locale da interface do DSH |
@@ -47,13 +46,7 @@ No Windows, instale/ative o Windows OpenSSH Client (`ssh -V` verifica a disponib
 
 ## Primeiros passos
 
-### Terminal local
-
-1. Abra a aba **Terminal** na área principal.
-2. Clique em **Novo** na linha **Terminal local**.
-3. Digite comandos e acompanhe a saída ao vivo.
-
-O terminal local não lê perfis remotos nem senhas SSH.
+Para terminais locais persistentes, use o plugin oficial de Terminais Persistentes do DSH. O NetShell se concentra em sessões SSH remotas.
 
 ### Servidor remoto
 

@@ -2,7 +2,14 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。面向使用者的简明更新见 [UPDATES.zh.md](UPDATES.zh.md)。
 
-## [未发布]
+## [0.6.11] - 2026-12-14
+
+### 适配
+
+- **兼容 DSH 0.3.0-rc.1 的插件加载与工具路由**：peer 版本范围放宽到同时接受 `0.2.1-rc.2` / `0.3.0-rc.1`；工具定义同时声明旧版 `environment` 与新版 `host` 元数据（`netshell_servers` = `independent`，`netshell_run` = `explicit`），避免 0.3 会话切换执行主机后工具被宿主判定为不支持。已用发布的 `@deepseek-ai/dsh-tools@0.3.0-rc.1` 实测保留正确的 `host` 值。
+- **兼容 DSH 0.3 的连接认证子服务**：0.3 的 `connection.admit` 需要消费者额外注入 `connection.authentication`，否则调用时 Cordis 报 `cannot get property "connection.authentication" without inject`，插件 RPC 全部 500。宿主半区现在按宿版本动态注入：0.3 加入该子服务，0.2 保持原列表。已用独立 0.3.0-rc.1 profile 端到端验证：插件加载、设置页、档案保存、SSH 连接尝试与 RPC 均正常。
+- **聚焦远程 SSH**：移除本地终端入口与 `netshell.local.connect`，本地持久终端交由 DSH 官方「持久终端」插件；NetShell 集中维护远程 SSH 会话、凭据隔离、命令护栏和 AI/人工共用 PTY。
+- **新版顶部入口说明**：DSH 0.3 只在「对话」之外存在至少一个 View 时显示 View 标签栏，且空白对话隐藏会话标题栏。NetShell 仍注册 `conversation.view`，有对话内容后顶部会出现「终端」入口；README 已补充该边界。
 
 ## [0.6.10] - 2026-12-07
 

@@ -10,10 +10,10 @@
 <p align="center"><strong>中文</strong> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt.md">Português</a></p>
 
 <p align="center">
-  <img src="assets/social-preview.png" alt="DSH-NetShell — 受保护的本地与远程 SSH 终端" width="720" />
+  <img src="assets/social-preview.png" alt="DSH-NetShell — 受保护的远程 SSH 终端" width="720" />
 </p>
 
-<p align="center"><strong>面向 DeepSeek Harness 的受保护本地与远程 SSH 终端</strong></p>
+<p align="center"><strong>面向 DeepSeek Harness 的受保护远程 SSH 终端</strong></p>
 
 DSH-NetShell 让你在 DSH 中管理服务器、使用实时终端，并在危险命令执行前保留一个清晰的人工确认点。人工输入和 AI 操作共用同一套命令护栏。界面文案跟随 DSH 的界面语言:中文、英语、日语、西班牙语、法语、德语、俄语或葡萄牙语。
 
@@ -21,11 +21,10 @@ DSH-NetShell 让你在 DSH 中管理服务器、使用实时终端，并在危�
 
 | 能力 | 你得到什么 |
 | --- | --- |
-| 本地终端 | 直接启动当前设备的 `bash`、`sh`、PowerShell 或 `cmd`，无需 SSH 配置；Windows 优先 PowerShell/pwsh/cmd |
 | 远程 SSH | 管理主机、端口、用户和认证方式，多个会话并行运行；支持 Windows OpenSSH Client |
 | 命令护栏 | `allow` 直接执行、`ask` 等待确认、`deny` 直接拦截 |
 | 会话级服务器权限 | 每台远程服务器可单独 **启用 / 禁用** 当前对话会话的 AI 访问，状态与 AI 连接确认卡的选择保持一致 |
-| 可见执行 | 人工输入和 AI 执行都实时显示在同一个终端面板 |
+| 可见执行 | 人工输入和 AI 执行都实时显示在同一个远程终端面板 |
 | 凭据隔离 | SSH 密码只进入 DSH 加密凭据库，不进入 AI 消息、工具结果或日志 |
 | 命令历史 | 查看执行、拦截、放行计数和每条命令的裁决记录 |
 | 界面语言 | 中文、英语、日语、西班牙语、法语、德语、俄语或葡萄牙语,跟随 DSH 的界面语言设置 |
@@ -48,13 +47,7 @@ Windows 远程连接需要启用 Windows OpenSSH Client(`ssh -V` 可检查);密�
 
 ## 快速开始
 
-### 本地终端
-
-1. 打开主区域的 **终端** Tab。
-2. 在左侧 **本地终端** 行点击 **新建**。
-3. 输入命令并观察实时输出。
-
-本地终端不会读取远程服务器档案或 SSH 密码。
+本地持久终端请使用 DSH 官方的「持久终端」插件。NetShell 专注于远程 SSH 会话。
 
 ### 远程服务器
 
@@ -62,7 +55,7 @@ Windows 远程连接需要启用 Windows OpenSSH Client(`ssh -V` 可检查);密�
 2. 填写名称、主机、端口和用户名。
 3. 选择密码、私钥或 `ssh-agent` 认证。
 4. 选择权限等级，第一次使用建议保持 `guarded`。
-5. 回到 **终端** Tab，在服务器行点击 **连接**。
+5. 开始一个对话后，顶部出现 **终端** View；在服务器行点击 **连接**。空白对话的会话标题栏暂不显示 View 标签，服务器档案仍可在设置中管理。
 
 密码保存后只显示“已设置”，不会再次回显。Windows 私钥认证会在当前用户 ACL 保护的临时目录创建副本供 OpenSSH 使用，连接结束后清理；原 OneDrive/私钥文件及其 ACL 不会修改。
 

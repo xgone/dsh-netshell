@@ -10,10 +10,10 @@
 <p align="center"><a href="README.md">中文</a> · <a href="README.en.md">English</a> · <strong>日本語</strong> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt.md">Português</a></p>
 
 <p align="center">
-  <img src="assets/social-preview.png" alt="DSH-NetShell — Guarded local and remote SSH terminal" width="720" />
+  <img src="assets/social-preview.png" alt="DSH-NetShell — Guarded remote SSH terminal" width="720" />
 </p>
 
-<p align="center"><strong>DeepSeek Harness 向けの、ガード付きローカル / リモート SSH ターミナル</strong></p>
+<p align="center"><strong>DeepSeek Harness 向けの、ガード付きリモート SSH ターミナル</strong></p>
 
 DSH-NetShell を使うと、サーバーを管理し、ライブターミナルを利用し、危険なコマンドが DSH 上で実行される前に人のチェックポイントを明確に挟めます。人の入力と AI の操作は同じコマンドガードを共有します。UI の文言は DSH の UI ロケールに追従し、中国語、英語、日本語、スペイン語、フランス語、ドイツ語、ロシア語、ポルトガル語に対応しています。
 
@@ -21,10 +21,9 @@ DSH-NetShell を使うと、サーバーを管理し、ライブターミナル�
 
 | 機能 | できること |
 | --- | --- |
-| ローカルターミナル | SSH の設定なしで、現在のデバイス上で `bash`、`sh`、PowerShell、`cmd` を起動できます。Windows では PowerShell/pwsh/cmd が優先されます |
 | リモート SSH | ホスト、ポート、ユーザー、認証を管理し、複数のセッションを扱えます。Windows OpenSSH Client に対応 |
 | コマンドガード | `allow` は即座に実行、`ask` は承認待ち、`deny` はブロックします |
-| 実行内容の可視化 | 人の入力も AI のコマンドも、同じライブターミナルパネルに表示されます |
+| 実行内容の可視化 | 人の入力も AI のコマンドも、同じリモート・ライブターミナルパネルに表示されます |
 | 認証情報の分離 | SSH パスワードは DSH の暗号化ストアに留まり、AI のメッセージ、ツール結果、ログには入りません |
 | コマンド履歴 | 実行、ブロック、許可の件数と、すべての判断記録を確認できます |
 | インターフェース言語 | 中国語、英語、日本語、スペイン語、フランス語、ドイツ語、ロシア語、ポルトガル語。DSH の UI ロケールに追従します |
@@ -47,13 +46,7 @@ Windows では Windows OpenSSH Client をインストール/有効化してく�
 
 ## クイックスタート
 
-### ローカルターミナル
-
-1. メインエリアで **ターミナル** タブを開きます。
-2. **ローカルターミナル** の行にある **新規** をクリックします。
-3. コマンドを入力し、ライブ出力を確認します。
-
-ローカルターミナルは、リモートのプロファイルや SSH パスワードを読み込みません。
+ローカルの持続型ターミナルには DSH 公式の「持続型ターミナル」プラグインを使用してください。NetShell はリモート SSH セッションを扱います。
 
 ### リモートサーバー
 

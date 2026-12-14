@@ -10,10 +10,10 @@
 <p align="center"><a href="README.md">中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.es.md">Español</a> · <strong>Français</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt.md">Português</a></p>
 
 <p align="center">
-  <img src="assets/social-preview.png" alt="DSH-NetShell — Terminal SSH local et distant avec garde-fou" width="720" />
+  <img src="assets/social-preview.png" alt="DSH-NetShell — Terminal SSH distant avec garde-fou" width="720" />
 </p>
 
-<p align="center"><strong>Un terminal SSH local et distant avec garde-fou pour DeepSeek Harness</strong></p>
+<p align="center"><strong>Un terminal SSH distant avec garde-fou pour DeepSeek Harness</strong></p>
 
 DSH-NetShell vous permet de gérer vos serveurs, de travailler dans un terminal en direct et de conserver un point de contrôle humain explicite avant l'exécution de commandes risquées dans DSH. La saisie humaine et les actions de l'IA passent par le même garde-fou de commandes. Les libellés de l'interface suivent la locale de l'interface DSH — chinois, anglais, japonais, espagnol, français, allemand, russe ou portugais.
 
@@ -21,10 +21,9 @@ DSH-NetShell vous permet de gérer vos serveurs, de travailler dans un terminal 
 
 | Capacité | Ce que vous obtenez |
 | --- | --- |
-| Terminal local | Lancez `bash`, `sh`, PowerShell ou `cmd` sur l'appareil courant sans configuration SSH ; sous Windows, PowerShell/pwsh/cmd sont privilégiés |
 | SSH distant | Gérez hôtes, ports, utilisateurs et authentification avec plusieurs sessions ; prend en charge Windows OpenSSH Client |
 | Garde-fou des commandes | `allow` s'exécute immédiatement, `ask` attend une validation, `deny` bloque |
-| Exécution visible | La saisie humaine et les commandes de l'IA apparaissent dans le même panneau de terminal en direct |
+| Exécution visible | La saisie humaine et les commandes de l'IA apparaissent dans le même panneau de terminal distant en direct |
 | Isolation des identifiants | Les mots de passe SSH restent dans le stockage chiffré de DSH et n'entrent jamais dans les messages de l'IA, les résultats d'outils ou les journaux |
 | Historique des commandes | Compteurs des commandes exécutées, bloquées et autorisées, plus l'enregistrement de chaque décision |
 | Langue de l'interface | Chinois, anglais, japonais, espagnol, français, allemand, russe ou portugais, selon la locale de l'interface DSH |
@@ -47,13 +46,7 @@ Sous Windows, installez/activez le client OpenSSH de Windows (`ssh -V` permet de
 
 ## Démarrage rapide
 
-### Terminal local
-
-1. Ouvrez l'onglet **Terminal** dans la zone principale.
-2. Cliquez sur **Nouveau** sur la ligne **Terminal local**.
-3. Saisissez des commandes et suivez la sortie en direct.
-
-Le terminal local ne lit ni les profils distants ni les mots de passe SSH.
+Pour un terminal local persistant, utilisez le plugin officiel « Terminaux persistants » de DSH. NetShell est dédié aux sessions SSH distantes.
 
 ### Serveur distant
 

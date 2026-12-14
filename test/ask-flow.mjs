@@ -476,11 +476,6 @@ ok(r.ok === true && passwordTerminalStart < spawnTerminalCalls && passwordTerm.e
 ok(!spawnSpecs.slice(passwordSpawnStart).some((spec) => spec.argv && spec.argv.includes('-T')), 'D4: AI 命令不再创建 ssh -T 子进程')
 record.payload.servers[0].auth = 'agent'
 
-// D5: 本地终端同样必须满足 rc1 的 terminalType 契约。
-const local = await rpc('netshell.local.connect', {})
-ok(terminalSpecs.at(-1) && terminalSpecs.at(-1).terminalType === 'xterm-256color', 'D4: 本地终端声明 terminalType')
-await rpc('netshell.disconnect', { id: local.id })
-
 for (const session of (await sessionsList()).filter((s) => s.serverName === 'dev-box' && s.status === 'live')) {
   await rpc('netshell.disconnect', { id: session.id })
 }
@@ -526,13 +521,6 @@ ok(r.ok === true && windowsKeyToolArg >= 0 && windowsKeyToolTerm.argv[windowsKey
 ok(windowsKeyToolShell.writes.join('').includes('echo windows-key-auth\r') && !spawnSpecs.slice(windowsKeyToolStart).some((spec) => spec.argv && spec.argv.includes('-T')), 'D7: Windows 密钥会话中的 AI 命令复用同一 PTY')
 record.payload.servers[0].auth = 'agent'
 delete record.payload.servers[0].keyPath
-const windowsShellProbeStart = resolvedExecutables.length
-const windowsLocal = await rpc('netshell.local.connect', {})
-const windowsLocalSpec = terminalSpecs.at(-1)
-const windowsShellProbes = resolvedExecutables.slice(windowsShellProbeStart).map((entry) => entry.name)
-ok(!!windowsLocal.id && windowsLocalSpec.argv[0] === 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', 'D6: Windows 本地终端默认启动 PowerShell')
-ok(windowsShellProbes.join('|') === 'pwsh|powershell', 'D6: Windows 本地终端不先调用可能映射到 WSL 的 bash.exe')
-await rpc('netshell.disconnect', { id: windowsLocal.id })
 record.payload.servers[0].auth = 'agent'
 terminalPlatform = 'posix'
 

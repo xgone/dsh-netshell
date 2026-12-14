@@ -4,9 +4,16 @@ This page records user-facing feature updates. For implementation constraints an
 
 ## DSH Compatibility Notes
 
-- This branch targets the DSH `0.2.1` Web profile; the local compatibility review is based on upstream `dsh-v0.2.1-rc.2`, and older DSH versions are out of support. `@deepseek-ai/dsh-tools` is provided by the DSH host and declared as an optional peer; do not install it separately as a profile runtime dependency. The static plugin loads the host version from the DSH host entry, preventing a copy in a hoisted profile from shadowing the compatible version.
-- Local terminal commands should use DSH's built-in local terminal tool, not `netshell_run`; NetShell's model tools are only for remote servers explicitly specified by the user. On Windows, the local terminal prefers PowerShell/pwsh/cmd, avoiding mistaking the `bash.exe` WSL launcher for a usable Bash.
+- This release supports the DSH `0.2.x` and `0.3.0-rc.1` Web profiles. `@deepseek-ai/dsh-tools` is provided by the DSH host and declared as an optional peer; do not install it separately as a profile runtime dependency. The static plugin loads the host version from the DSH host entry, preventing a copy in a hoisted profile from shadowing the compatible version.
+- Use DSH's built-in local terminal tool for one-off local commands, and DSH's official Persistent Terminals plugin for local shells that keep state across calls; do not run local commands through `netshell_run`. NetShell's model tools are only for remote servers explicitly specified by the user.
 - Remote SSH supports the OpenSSH Client on Windows 10/11; automatic Windows password injection requires an OpenSSH that supports `SSH_ASKPASS_REQUIRE=force` (8.7+ recommended).
+
+## 0.6.11 · 2026-12-14
+
+- **DSH 0.3.0-rc.1 compatibility**: the plugin loads normally, and `netshell_servers` / `netshell_run` keep working after a session switches to an official execution host.
+- **Focused on remote SSH**: local persistent terminals now come from DSH's official Persistent Terminals plugin; NetShell keeps remote SSH sessions, credential isolation, the command guard, and a terminal shared by AI and the human operator.
+- **Header entry**: DSH 0.3 shows the View tab row only when a View other than Chat exists; the **Terminal** entry appears after a conversation starts, and a blank conversation shows no tab row yet.
+- **Verified in an isolated 0.3.0-rc.1 profile**: the plugin loads, Settings → Terminal saves a server profile, the **Terminal** View appears in a started conversation, the model successfully calls `netshell_servers`, and an SSH attempt to local port 22 reports the expected authentication failure.
 
 ## 0.6.10 · 2026-12-07
 

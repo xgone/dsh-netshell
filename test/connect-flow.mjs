@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const source = readFileSync(join(root, 'src/nsh-client.js'), 'utf8')
 const start = source.indexOf('function setServerConnecting(serverId, connecting, patch)')
-const end = source.indexOf('\nfunction doLocalConnect()', start)
+const end = source.indexOf('\nfunction decide(id, pendingId, action)', start)
 if (start < 0 || end <= start) throw new Error('connection UI source boundary not found')
 
 let fail = 0

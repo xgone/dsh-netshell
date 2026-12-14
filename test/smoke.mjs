@@ -6,7 +6,9 @@
  *   node test/smoke.mjs   (或 pnpm test)
  */
 import { createServer } from 'node:http'
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -29,6 +31,33 @@ function ok(condition, label) {
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 ok(!manifest.dependencies?.['@deepseek-ai/dsh-tools'], 'dsh-tools 不作为 profile runtime dependency 安装')
 ok(manifest.peerDependencies?.['@deepseek-ai/dsh-tools'] && manifest.peerDependenciesMeta?.['@deepseek-ai/dsh-tools']?.optional === true, 'dsh-tools 声明为 optional peer')
+
+// 依赖注入随宿版本变化:DSH 0.3 的 connection.admit 需要消费者注入
+// connection.authentication,0.2 没有该子服务。用假宿主包模拟两种版本。
+function computeInjectForVersion(version) {
+  const dir = join(tmpdir(), 'netshell-inject-' + version.replace(/[^a-z0-9]/gi, '-') + '-' + process.pid)
+  const pkgRoot = join(dir, 'node_modules/@deepseek-ai/dsh')
+  const toolsRoot = join(dir, 'node_modules/@deepseek-ai/dsh-tools')
+  mkdirSync(pkgRoot, { recursive: true })
+  mkdirSync(toolsRoot, { recursive: true })
+  writeFileSync(join(pkgRoot, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version, type: 'module', main: 'index.js' }))
+  writeFileSync(join(pkgRoot, 'index.js'), 'export default {}\n')
+  writeFileSync(join(toolsRoot, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-tools', version, type: 'module', main: 'index.js' }))
+  writeFileSync(join(toolsRoot, 'index.js'), 'export function defineTool(definition) { return definition }\n')
+  const entry = join(dir, 'entry.js')
+  writeFileSync(entry, 'const m = await import(' + JSON.stringify(pathToFileURL(join(root, 'lib/index.js')).href) + '); console.log(JSON.stringify(m.inject))\n')
+  try {
+    const out = execFileSync(process.execPath, [entry], { cwd: dir, stdio: ['ignore', 'pipe', 'inherit'] })
+    return JSON.parse(String(out).trim())
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+const inject02 = computeInjectForVersion('0.2.2-rc.1')
+const inject03 = computeInjectForVersion('0.3.0-rc.1')
+ok(!inject02.includes('connection.authentication'), '0.2 宿主不注入 connection.authentication')
+ok(inject03.includes('connection.authentication'), '0.3 宿主注入 connection.authentication 以满足 connection.admit')
+ok(inject03.includes('connection') && inject03.includes('webServer'), '0.3 注入列表仍包含基础服务')
 
 // ── 宿主半区:装配 + RPC 路由挂到真实 http server ─────────────────────────
 const host = await import(pathToFileURL(join(root, 'lib/index.js')).href)
@@ -67,11 +96,12 @@ const customIndexRows = []
 for (const listener of customRows) listener(customIndexRows)
 ok(customRoutePath === '/custom/rpc' && customIndexRows.some(row => row.value === '/custom/rpc'), '自定义 RPC 路径同步到 Host 与 boot injection')
 ok(registeredTools.netshell_servers && registeredTools.netshell_run, 'netshell_servers / netshell_run 已注册')
-// environment 元数据只在 DSH 0.2.3+ 的 dsh-tools 中保留;旧版 defineTool 会丢弃未知字段,
-// 因此这里验证生成物里的声明本身,而不是经具体版本 defineTool 归一化后的对象。
+// 0.2.3 识别 environment,0.3.0 识别 host;当前桩只保留原定义,
+// 因此检查两种声明均存在,由对应 DSH 版本归一化其认识的字段。
 const hostLibSource = readFileSync(join(root, 'lib/index.js'), 'utf8')
-ok(/netshell_servers:\s*'independent'/.test(hostLibSource) && /netshell_run:\s*'explicit'/.test(hostLibSource), '工具声明 environment 元数据(servers=independent / run=explicit)')
-ok((hostLibSource.match(/environment:\s*TOOL_ENVIRONMENT\./g) || []).length === 2, '两个工具定义都传入 environment 字段')
+ok(/netshell_servers:\s*'independent'/.test(hostLibSource) && /netshell_run:\s*'explicit'/.test(hostLibSource), '工具声明 servers=independent / run=explicit')
+ok((hostLibSource.match(/environment:\s*TOOL_ENVIRONMENT\./g) || []).length === 2, '兼容旧版 environment 元数据')
+ok((hostLibSource.match(/host:\s*TOOL_ENVIRONMENT\./g) || []).length === 2, '兼容新版 host 元数据')
 
 // 服务器侧直连工具执行(过 defineTool 归一化后的定义)
 const toolResult = await registeredTools.netshell_servers.execute({})
@@ -95,6 +125,8 @@ ok(unauthorizedGet.status === 401, 'RPC: 未认证 GET 先过认证门 → 401')
 admitted = true
 const missing = await rpc('nope', JSON.stringify({ method: 'nope', args: {} }))
 ok(missing.status === 404, 'RPC: 未知方法 → 404')
+const removedLocal = await rpc('netshell.local.connect', JSON.stringify({ method: 'netshell.local.connect', args: {} }))
+ok(removedLocal.status === 404, '本地终端入口已交由官方持久终端')
 const badMethod = await rpc(null, null, 'GET')
 ok(badMethod.status === 405, 'RPC: GET → 405')
 const broken = await rpc('x', '{oops')

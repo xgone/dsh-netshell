@@ -10,10 +10,10 @@
 <p align="center"><a href="README.md">中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <strong>Deutsch</strong> · <a href="README.ru.md">Русский</a> · <a href="README.pt.md">Português</a></p>
 
 <p align="center">
-  <img src="assets/social-preview.png" alt="DSH-NetShell — Bewachtes lokales und entferntes SSH-Terminal" width="720" />
+  <img src="assets/social-preview.png" alt="DSH-NetShell — Bewachtes entferntes SSH-Terminal" width="720" />
 </p>
 
-<p align="center"><strong>Ein bewachtes lokales und entferntes SSH-Terminal für DeepSeek Harness</strong></p>
+<p align="center"><strong>Ein bewachtes entferntes SSH-Terminal für DeepSeek Harness</strong></p>
 
 Mit DSH-NetShell verwalten Sie Server, nutzen ein Live-Terminal und behalten vor riskanten Befehlen in DSH einen klaren menschlichen Kontrollpunkt. Menschliche Eingaben und KI-Aktionen teilen sich denselben Befehls-Guard. Die Oberflächentexte folgen dem Locale der DSH-Oberfläche und sind in Chinesisch, Englisch, Japanisch, Spanisch, Französisch, Deutsch, Russisch und Portugiesisch verfügbar.
 
@@ -21,10 +21,9 @@ Mit DSH-NetShell verwalten Sie Server, nutzen ein Live-Terminal und behalten vor
 
 | Funktion | Was Sie erhalten |
 | --- | --- |
-| Lokales Terminal | Startet `bash`, `sh`, PowerShell oder `cmd` auf dem aktuellen Gerät ohne SSH-Einrichtung; unter Windows werden PowerShell/pwsh/cmd bevorzugt |
 | Remote-SSH | Verwaltet Hosts, Ports, Benutzer und Authentifizierung über mehrere Sitzungen hinweg; unterstützt den Windows OpenSSH Client |
 | Befehls-Guard | `allow` führt sofort aus, `ask` wartet auf die Freigabe, `deny` blockiert |
-| Sichtbare Ausführung | Menschliche Eingaben und KI-Befehle erscheinen im selben Live-Terminalbereich |
+| Sichtbare Ausführung | Menschliche Eingaben und KI-Befehle erscheinen im selben Live-Terminalbereich für entfernte Sitzungen |
 | Isolierung der Anmeldedaten | SSH-Passwörter bleiben im verschlüsselten Speicher von DSH und gelangen nie in KI-Nachrichten, Tool-Ergebnisse oder Protokolle |
 | Befehlsverlauf | Zeigt Zähler für ausgeführte, blockierte und erlaubte Befehle sowie jeden Entscheidungseintrag |
 | Oberflächensprache | Chinesisch, Englisch, Japanisch, Spanisch, Französisch, Deutsch, Russisch und Portugiesisch, entsprechend dem Locale der DSH-Oberfläche |
@@ -47,13 +46,7 @@ Unter Windows installieren bzw. aktivieren Sie den Windows OpenSSH Client (`ssh 
 
 ## Schnellstart
 
-### Lokales Terminal
-
-1. Öffnen Sie im Hauptbereich den Tab **Terminal**.
-2. Klicken Sie in der Zeile **Lokales Terminal** auf **Neu**.
-3. Geben Sie Befehle ein und beobachten Sie die Live-Ausgabe.
-
-Das lokale Terminal liest keine Remote-Profile und keine SSH-Passwörter.
+Für lokale persistente Terminals verwenden Sie das offizielle DSH-Plugin „Persistente Terminals“. NetShell konzentriert sich auf Remote-SSH-Sitzungen.
 
 ### Entfernter Server
 

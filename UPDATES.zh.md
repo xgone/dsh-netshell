@@ -4,9 +4,16 @@
 
 ## DSH 兼容性说明
 
-- 当前分支面向 DSH `0.2.1` Web profile；本地兼容性审查基于上游 `dsh-v0.2.1-rc.2`，旧版 DSH 不在支持范围内。`@deepseek-ai/dsh-tools` 由 DSH 宿主提供并作为可选 peer 声明，不要把它作为 profile 运行时依赖单独安装；静态插件会从 DSH host entry 加载宿主版本，避免 hoisted profile 中的副本遮蔽兼容版本。
-- 本地终端命令应使用 DSH 内置本地终端工具，不要通过 `netshell_run` 执行；NetShell 的模型工具只用于用户明确指定的远程服务器。Windows 本地终端优先选择 PowerShell/pwsh/cmd，避免把 `bash.exe` 的 WSL 启动器误当作可用 Bash。
+- 当前版本同时面向 DSH `0.2.x` 与 `0.3.0-rc.1` Web profile。`@deepseek-ai/dsh-tools` 由 DSH 宿主提供并作为可选 peer 声明，不要把它作为 profile 运行时依赖单独安装；静态插件会从 DSH host entry 加载宿主版本，避免 hoisted profile 中的副本遮蔽兼容版本。
+- 本地一次性命令使用 DSH 内置本地终端工具，需要跨调用保留状态的本地终端使用 DSH 官方「持久终端」插件；不要通过 `netshell_run` 执行本地命令。NetShell 的模型工具只用于用户明确指定的远程服务器。
 - 远程 SSH 支持 Windows 10/11 的 OpenSSH Client；Windows 密码自动注入要求支持 `SSH_ASKPASS_REQUIRE=force` 的 OpenSSH（建议 8.7+）。
+
+## 0.6.11 · 2026-12-14
+
+- **兼容 DSH 0.3.0-rc.1**：插件可以正常加载，`netshell_servers` / `netshell_run` 在会话切换到官方执行主机后仍可使用。
+- **聚焦远程 SSH**：本地持久终端改由 DSH 官方「持久终端」插件提供；NetShell 继续负责远程 SSH 会话、凭据隔离、命令护栏以及 AI 与人工共用的终端。
+- **顶部入口**：DSH 0.3 在存在「对话」以外的 View 时才显示 View 标签栏；开始对话后顶部会出现 **终端** 入口，空白对话暂不显示标签栏。
+- **已在独立 0.3.0-rc.1 profile 实测**：安装后插件正常加载；设置 → 终端可保存服务器档案；对话中顶部出现「终端」View；模型成功调用 `netshell_servers`；对本地 22 端口的 SSH 连接尝试返回预期的认证失败提示。
 
 ## 0.6.10 · 2026-12-07
 

@@ -901,69 +901,6 @@ function runWindowsPowerShell(command, env) {
       })
     }
 
-    function resolveLocalShell() {
-      var platformJob = typeof subprocess.terminalEnvironment === 'function'
-        ? subprocess.terminalEnvironment()
-        : Promise.resolve({ platform: 'posix' })
-      return platformJob.then(function (env) {
-        var candidates = env && env.platform === 'windows'
-          ? [
-            { name: 'pwsh', kind: 'powershell' },
-            { name: 'powershell', kind: 'powershell' },
-            { name: 'cmd', kind: 'cmd' },
-            { name: 'bash', kind: 'posix' },
-            { name: 'sh', kind: 'posix' }
-          ]
-          : [
-            { name: 'bash', kind: 'posix' },
-            { name: 'sh', kind: 'posix' },
-            { name: 'pwsh', kind: 'powershell' },
-            { name: 'powershell', kind: 'powershell' },
-            { name: 'cmd', kind: 'cmd' }
-          ]
-        function next(i) {
-          if (i >= candidates.length) return Promise.reject(new Error('找不到本地 Shell(bash/sh/pwsh/powershell/cmd)'))
-          var candidate = candidates[i]
-          return subprocess.resolveExecutable(candidate.name).then(function (path) {
-            return { path: path, kind: candidate.kind }
-          }, function () { return next(i + 1) })
-        }
-        return next(0)
-      })
-    }
-
-    function spawnLocalSession() {
-      return resolveLocalShell().then(function (shell) {
-        var s = {
-          id: 'ns' + Date.now().toString(36) + (++nonce),
-          server: { id: 'local', name: '本地终端', local: true }, status: 'connecting', createdAt: Date.now(), lastHumanInputAt: 0,
-          outAll: '', outBase: 0, dropped: 0, events: [], evSeq: 0, line: '', hist: [], histIdx: undefined,
-          pending: null, tail: '', atPwPrompt: false, hint: null, closedReason: null, askpassPath: null
-        }
-        var argv = shell.kind === 'cmd'
-          ? [shell.path]
-          : shell.kind === 'powershell'
-            ? [shell.path, '-NoLogo', '-NoExit']
-            : [shell.path, '-i']
-        return subprocess.spawnTerminal({
-          argv: argv, cwd: '.', env: { TERM: 'xterm-256color' }, rows: ROWS, cols: COLS,
-          terminalType: 'xterm-256color', graceMs: 3000
-        }).then(function (handle) {
-          s.handle = handle
-          sessions.set(s.id, s)
-          var outputIterator = handle.output[Symbol.asyncIterator]()
-               var consume = function () {
-            return outputIterator.next().then(function (r) {
-              if (!r.done) { onOutput(s, r.value); return consume() }
-            })
-          }
-          void consume().catch(function () {})
-          handle.done.then(function (out) { onExit(s, out) }).catch(function () { onExit(s, { exitCode: null, signal: null }) })
-          return s
-        })
-      })
-    }
-
     function findOpenSession(serverId) {
       var found = null
       var foundAt = -1
@@ -1376,10 +1313,6 @@ function runWindowsPowerShell(command, env) {
       })
     })
 
-    harness.handle('netshell.local.connect', function () {
-      return spawnLocalSession().then(function (s) { return { id: s.id, pid: s.handle.pid } })
-    })
-
     harness.handle('netshell.sessions.list', function (args) {
       var sessionId = args && args.sessionId != null ? String(args.sessionId) : ''
       var activeSessionId = args && args.activeSessionId != null ? String(args.activeSessionId) : ''
@@ -1499,8 +1432,8 @@ harness.handle('netshell.input', function (args) {
 
     
     // ---- 动态模型工具 ----
-    // DSH 0.2.3+ 的工具环境元数据:声明工具与会话执行环境的关系。
-    // 旧版 dsh-tools 不认该字段,原样忽略;新版据此决定工具在官方远端执行环境中的路由。
+    // DSH 0.2.3 使用 environment,0.3 起改为 host:声明工具与执行主机的关系。
+    // 两种元数据同时给出,各版本的 defineTool 只保留自己识别的字段。
     //   netshell_servers 自行读取插件档案，不跟随会话执行环境 → independent
     //   netshell_run 由自身 server 参数指定目标服务器 → explicit
     var TOOL_ENVIRONMENT = { netshell_servers: 'independent', netshell_run: 'explicit' }
@@ -1509,6 +1442,7 @@ harness.handle('netshell.input', function (args) {
       name: 'netshell_servers',
       description: '列出 NetShell 远程终端中保存的所有服务器档案,返回每个服务器的 id、名称、主机、端口、用户名和权限等级。用 netshell_servers 得到 id,再传给 netshell_run。',
       environment: TOOL_ENVIRONMENT.netshell_servers,
+      host: TOOL_ENVIRONMENT.netshell_servers,
       parameters: {},
       output: {
         schema: { type: 'json' },
@@ -1535,8 +1469,9 @@ harness.handle('netshell.input', function (args) {
 
     var runTool = harness.defineTool({
       name: 'netshell_run',
-      description: '仅当用户明确要求在指定远程服务器上执行命令时使用。本地终端命令(当前设备上的命令)不要使用本插件执行,必须使用 DSH 内置的本地终端工具。本机问题优先使用本地工具,不要根据“网络问题”或“服务异常”等模糊描述自行选择远程服务器。在指定服务器(NetShell 终端)上执行一条 shell 命令并返回输出。优先复用当前聊天窗口选中的终端 PTY，共享其 shell 账号、工作目录和环境变量;没有打开会话时会建立终端后执行。执行中可按 Ctrl+C 中断;多行命令需先保存为文件。当前模型会话首次使用服务器时,插件会先要求用户确认远程连接,确认前不会建立 SSH;用户可在终端面板左侧按会话启用或禁用服务器,被禁用时本工具会直接拒绝,不要改用其他方式绕过。支持权限控制:命中 deny 规则(如 rm -rf /)直接拦截;命中 ask 规则(如 rm -rf *)时,本工具会直接在对话窗口弹出原生确认卡并原地等待用户选择(执行一次 / 永久放行该命令 / 拒绝),无需你再调用 ask_user_question;仅当当前环境无法弹卡(子代理上下文或无界面)时,连接确认和危险命令确认都会安全拒绝,不会自动建连。用 netshell_servers 查询服务器 id 作为 server 参数。',
+      description: '仅当用户明确要求在指定远程服务器上执行命令时使用。本地终端命令(当前设备上的命令)不要使用本插件执行,必须使用 DSH 内置的本地终端工具;需要在多次调用间保留状态的持久终端请使用 DSH 官方 terminal_* 工具。本机问题优先使用本地工具,不要根据“网络问题”或“服务异常”等模糊描述自行选择远程服务器。在指定服务器(NetShell 终端)上执行一条 shell 命令并返回输出。优先复用当前聊天窗口选中的终端 PTY，共享其 shell 账号、工作目录和环境变量;没有打开会话时会建立终端后执行。执行中可按 Ctrl+C 中断;多行命令需先保存为文件。当前模型会话首次使用服务器时,插件会先要求用户确认远程连接,确认前不会建立 SSH;用户可在终端面板左侧按会话启用或禁用服务器,被禁用时本工具会直接拒绝,不要改用其他方式绕过。支持权限控制:命中 deny 规则(如 rm -rf /)直接拦截;命中 ask 规则(如 rm -rf *)时,本工具会直接在对话窗口弹出原生确认卡并原地等待用户选择(执行一次 / 永久放行该命令 / 拒绝),无需你再调用 ask_user_question;仅当当前环境无法弹卡(子代理上下文或无界面)时,连接确认和危险命令确认都会安全拒绝,不会自动建连。用 netshell_servers 查询服务器 id 作为 server 参数。',
       environment: TOOL_ENVIRONMENT.netshell_run,
+      host: TOOL_ENVIRONMENT.netshell_run,
       parameters: {
         server: { type: 'string', description: '服务器 id,来自 netshell_servers 返回的 id 字段', required: true },
         command: { type: 'string', description: '要在服务器上执行的 shell 命令', required: true },

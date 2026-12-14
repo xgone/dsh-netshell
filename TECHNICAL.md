@@ -62,7 +62,7 @@ Both `src/` files end with `var …; return { inject: [...], apply(ctx) { … } 
   - `harness.handle(method, fn)`: register RPC; `harness.defineTool` + `harness.registerTool`: register model tools;
   - `timer.timeout / interval`: polling and waiting.
 - **Client** has available: `React` (code style is the pre-destructuring form `var x = React.useState(...)`), `host.call`, `styles.insert`, `ctx.get('slots')`, `ctx.get('locale')`, `console`; slots: `conversation.view` (main-area tab, list-kind, `data-conversation-composer-overlay` fixed-height mode), `settings.section` (settings page).
-- The interactive terminal is fixed at **120×32** (`COLS` / `ROWS`); resize is not implemented. Local terminals pick a shell per the DSH platform, with Windows preferring `pwsh` / `powershell` / `cmd` to avoid the common WSL `bash.exe` launcher; remote SSH uses the platform-appropriate working directory and helper, and on Windows connects via Win32 OpenSSH + DSH ConPTY. Windows automatic password injection depends on an OpenSSH that supports `SSH_ASKPASS_REQUIRE=force` (8.7+ recommended).
+- The interactive terminal is fixed at **120×32** (`COLS` / `ROWS`); resize is not implemented. The plugin provides remote SSH terminals only; use DSH's official Persistent Terminals plugin for local shells. Remote SSH uses the platform-appropriate working directory and helper, and on Windows connects via Win32 OpenSSH + DSH ConPTY. Windows automatic password injection depends on an OpenSSH that supports `SSH_ASKPASS_REQUIRE=force` (8.7+ recommended).
 
 ## 4. Data and Persistence (Why There Is No Config File)
 
@@ -89,7 +89,6 @@ All are registered via `harness.handle`; arguments / returns are lossless JSON:
 | `netshell.profiles.save` | `{ server, password?, clearPassword? }` | `{ server }` | Create / update; a non-empty `password` writes the credential, `clearPassword` deletes it; validates required fields and the port range 1–65535 |
 | `netshell.profiles.delete` | `{ id }` | `{ ok: true }` | Delete the profile + delete the credential + terminate that server's active sessions |
 | `netshell.connect` | `{ serverId }` | `{ id, pid }` | Spawns a new session every time |
-| `netshell.local.connect` | `{}` | `{ id, pid }` | Automatically picks an available local shell and creates an independent local session |
 | `netshell.input` | `{ id, data }` | `{ ok: true }` | Keyboard input, ≤4096 characters per call; discarded entirely while pending; **multi-character data with embedded `\r`/`\n` is forcibly split and fed to the Guard** (§6.1), so no input shape can bypass interception |
 | `netshell.poll` | `{ id }` | `{ status, output, lossy, dropped, nextCursor, events, pending, hint, closedReason, atPwPrompt, cols, rows }` | **Full snapshot** (see below) |
 | `netshell.decide` | `{ id, pendingId, action: 'allow'\|'always'\|'deny' }` | `{ ok: true }` | Adjudicates a pending command; a manual pending (`from: 'line'`) writes `\r`/`\u0015` to the PTY as before, while a tool pending (`from: 'tool'`) only records against the confirmation token and does not touch the PTY |

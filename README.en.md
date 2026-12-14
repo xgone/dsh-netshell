@@ -10,10 +10,10 @@
 <p align="center"><a href="README.md">中文</a> · <strong>English</strong> · <a href="README.ja.md">日本語</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt.md">Português</a></p>
 
 <p align="center">
-  <img src="assets/social-preview.png" alt="DSH-NetShell — Guarded local and remote SSH terminal" width="720" />
+  <img src="assets/social-preview.png" alt="DSH-NetShell — Guarded remote SSH terminal" width="720" />
 </p>
 
-<p align="center"><strong>A guarded local and remote SSH terminal for DeepSeek Harness</strong></p>
+<p align="center"><strong>A guarded remote SSH terminal for DeepSeek Harness</strong></p>
 
 DSH-NetShell lets you manage servers, use a live terminal, and keep a clear human checkpoint before risky commands run in DSH. Human input and AI actions share the same command guard. Interface copy follows the DSH UI locale — Chinese, English, Japanese, Spanish, French, German, Russian, or Portuguese.
 
@@ -21,11 +21,10 @@ DSH-NetShell lets you manage servers, use a live terminal, and keep a clear huma
 
 | Capability | What you get |
 | --- | --- |
-| Local terminal | Start `bash`, `sh`, PowerShell, or `cmd` on the current device without SSH setup; Windows prefers PowerShell/pwsh/cmd |
 | Remote SSH | Manage hosts, ports, users, and authentication with multiple sessions; supports Windows OpenSSH Client |
 | Command guard | `allow` runs immediately, `ask` waits for approval, `deny` blocks |
 | Per-session server access | Enable or block AI access per remote server for the current conversation session; the state follows your answer in the AI connection confirmation prompt |
-| Visible execution | Human input and AI commands appear in the same live terminal panel |
+| Visible execution | Human input and AI commands appear in the same live remote terminal panel |
 | Credential isolation | SSH passwords stay in DSH's encrypted store and never enter AI messages, tool results, or logs |
 | Command history | Review run, blocked, and allowed counts plus every decision record |
 | Interface language | Chinese, English, Japanese, Spanish, French, German, Russian, or Portuguese, following the DSH UI locale |
@@ -48,13 +47,7 @@ On Windows, install/enable the Windows OpenSSH Client (`ssh -V` checks availabil
 
 ## Quickstart
 
-### Local terminal
-
-1. Open the **Terminal** tab in the main area.
-2. Click **New** on the **Local terminal** row.
-3. Type commands and watch the live output.
-
-The local terminal does not read remote profiles or SSH passwords.
+Use DSH's official Persistent Terminals plugin for local shells. NetShell focuses on remote SSH sessions.
 
 ### Remote server
 
@@ -62,7 +55,7 @@ The local terminal does not read remote profiles or SSH passwords.
 2. Enter a name, host, port, and username.
 3. Choose password, private key, or `ssh-agent` authentication.
 4. Choose a permission level; keep `guarded` for a first connection.
-5. Return to the **Terminal** tab and click **Connect** on the server row.
+5. Start a conversation to reveal the **Terminal** View in the session header, then click **Connect** on the server row. A blank conversation hides the View tabs; server profiles remain available in Settings.
 
 A saved password is shown only as configured status and is never displayed again. On Windows, private-key auth uses a temporary copy protected by the current user's ACL; it is removed after the session, and the original key file and its ACL are left unchanged.
 
