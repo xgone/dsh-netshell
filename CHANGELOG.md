@@ -2,6 +2,15 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。面向使用者的简明更新见 [UPDATES.zh.md](UPDATES.zh.md)。
 
+## [0.6.12] - 2026-12-28
+
+### 适配
+
+- **兼容 DSH 0.4.0-rc.1**：peer 版本范围新增 `^0.4.0-rc.1`；工具定义、凭据、子进程、Web 路由、确认卡与客户端槽位接口未变。
+- **迁移 Cordis 服务键**：0.4 起 `timer` 迁到 `std:timer`，`connection.authentication` 关联键改为 `connection:authentication`。宿主半区按宿版本动态注入并读取 `ctx.get('std:timer') || ctx.get('timer')`，同时兼容 0.2 / 0.3 / 0.4。
+- **迁移 Conversation View 布局**：0.4 移除了 `data-conversation-composer-overlay`。View 根改用官方建议的 `flex:1 1 0` + 负 `margin-block` 样式延伸到输入框下方，并移除旧属性；在 0.3 与 0.4 上实测布局一致。
+- **验证**：独立 0.4.0-rc.1 profile 实测插件加载、设置 → 终端、顶部「终端」View、模型调用 `netshell_run`、原生连接确认卡与 SSH 认证失败提示；0.3 profile 回归布局与 RPC 正常。
+
 ## [0.6.11] - 2026-12-14
 
 ### 适配

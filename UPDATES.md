@@ -4,9 +4,14 @@ This page records user-facing feature updates. For implementation constraints an
 
 ## DSH Compatibility Notes
 
-- This release supports the DSH `0.2.x` and `0.3.0-rc.1` Web profiles. `@deepseek-ai/dsh-tools` is provided by the DSH host and declared as an optional peer; do not install it separately as a profile runtime dependency. The static plugin loads the host version from the DSH host entry, preventing a copy in a hoisted profile from shadowing the compatible version.
+- This release supports the DSH `0.2.x`, `0.3.0-rc.1`, and `0.4.0-rc.1` Web profiles. `@deepseek-ai/dsh-tools` is provided by the DSH host and declared as an optional peer; do not install it separately as a profile runtime dependency. The static plugin loads the host version from the DSH host entry, preventing a copy in a hoisted profile from shadowing the compatible version.
 - Use DSH's built-in local terminal tool for one-off local commands, and DSH's official Persistent Terminals plugin for local shells that keep state across calls; do not run local commands through `netshell_run`. NetShell's model tools are only for remote servers explicitly specified by the user.
 - Remote SSH supports the OpenSSH Client on Windows 10/11; automatic Windows password injection requires an OpenSSH that supports `SSH_ASKPASS_REQUIRE=force` (8.7+ recommended).
+
+## 0.6.12 · 2026-12-28
+
+- **DSH 0.4.0-rc.1 compatibility**: migrated to the `std:timer` service key and the `connection:authentication` associated key, and adopted the new Conversation View composer overlay layout. DSH 0.2 and 0.3 keep working.
+- **Verified in an isolated 0.4.0-rc.1 profile**: plugin load, Settings → Terminal, the header **Terminal** View, a model call to `netshell_run`, the native connection confirmation card, and the SSH failure message all work; the 0.3 profile regression also passes.
 
 ## 0.6.11 · 2026-12-14
 

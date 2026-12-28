@@ -121,7 +121,17 @@ return {
   apply: function (ctx) {
     var subprocess = ctx.subprocess
     var credentials = ctx.credentials
-    var timer = ctx.timer
+    // DSH 0.4 起 timer 服务键迁到 std:timer,旧版仍是 timer;ctx.get 不经过属性访问守卫。
+    var timer = null
+    if (typeof ctx.get === 'function') {
+      try { timer = ctx.get('std:timer') || ctx.get('timer') } catch (e) {}
+    }
+    if (!timer) {
+      try { timer = ctx.timer } catch (e2) {}
+    }
+    if (!timer) {
+      timer = { timeout: function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms) }) } }
+    }
     var connection = ctx.connection
     var NL = String.fromCharCode(10)
     var sessions = new Map()

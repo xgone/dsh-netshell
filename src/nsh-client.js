@@ -69,9 +69,9 @@ var TK = {
 }
 
 var CSS = ''
-  + '.nsh-root{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;color:' + TK.lb + ';font-family:inherit}'
+  + '.nsh-root{z-index:1;flex:1 1 0;min-height:0;margin-block:1px calc(-1 * var(--dsh-composer-height, 152px));overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box;color:' + TK.lb + ';font-family:inherit}'
   + '.nsh-split{flex:1;display:flex;flex-direction:row;min-width:0;min-height:0}'
-  + '.nsh-side{flex:none;width:224px;display:flex;flex-direction:column;min-height:0;background:' + TK.l2 + ';border-right:0.5px solid ' + TK.b2 + '}'
+  + '.nsh-side{flex:none;width:224px;display:flex;flex-direction:column;min-height:0;box-sizing:border-box;background:' + TK.l2 + ';border-right:0.5px solid ' + TK.b2 + ';padding-bottom:calc(var(--dsh-composer-height, 152px) + 8px)}'
   + '.nsh-side-scroll{flex:1;min-height:0;overflow-y:auto;padding:10px 8px 12px;display:flex;flex-direction:column;gap:14px}'
   + '.nsh-side-head{padding:0 6px 4px;font-size:11px;line-height:16px;font-weight:500;color:' + TK.t3 + '}'
   + '.nsh-srow{display:flex;align-items:center;gap:7px;padding:7px 9px;border-radius:10px;cursor:pointer;color:' + TK.ls + ';font-size:12.5px;line-height:18px;overflow:hidden}'
@@ -1537,7 +1537,7 @@ function NetshellView(props) {
       h(TermView, { sc: sc, id: activeId, key: activeId }),
       sc.status === 'closed' ? h('div', { className: 'nsh-closedline' }, h('span', null, text('closed') + ': ' + (sc.closedReason || text('closed'))), h('button', { className: 'nsh-btn nsh-btn-sm', onClick: function () { removeSession(activeId) } }, text('closeRemove'))) : null)
   }
-  return h('div', { className: 'nsh-root', 'data-conversation-composer-overlay': '' },
+  return h('div', { className: 'nsh-root' },
     h('div', { className: 'nsh-split' }, side, h('section', { className: 'nsh-main' }, main)))
 }
 

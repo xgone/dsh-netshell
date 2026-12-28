@@ -4,9 +4,14 @@
 
 ## DSH 兼容性说明
 
-- 当前版本同时面向 DSH `0.2.x` 与 `0.3.0-rc.1` Web profile。`@deepseek-ai/dsh-tools` 由 DSH 宿主提供并作为可选 peer 声明，不要把它作为 profile 运行时依赖单独安装；静态插件会从 DSH host entry 加载宿主版本，避免 hoisted profile 中的副本遮蔽兼容版本。
+- 当前版本同时面向 DSH `0.2.x`、`0.3.0-rc.1` 与 `0.4.0-rc.1` Web profile。`@deepseek-ai/dsh-tools` 由 DSH 宿主提供并作为可选 peer 声明，不要把它作为 profile 运行时依赖单独安装；静态插件会从 DSH host entry 加载宿主版本，避免 hoisted profile 中的副本遮蔽兼容版本。
 - 本地一次性命令使用 DSH 内置本地终端工具，需要跨调用保留状态的本地终端使用 DSH 官方「持久终端」插件；不要通过 `netshell_run` 执行本地命令。NetShell 的模型工具只用于用户明确指定的远程服务器。
 - 远程 SSH 支持 Windows 10/11 的 OpenSSH Client；Windows 密码自动注入要求支持 `SSH_ASKPASS_REQUIRE=force` 的 OpenSSH（建议 8.7+）。
+
+## 0.6.12 · 2026-12-28
+
+- **兼容 DSH 0.4.0-rc.1**：适配 `std:timer` 服务键、`connection:authentication` 关联键，以及新版 Conversation View 的输入框浮层布局；0.2 / 0.3 继续可用。
+- **已在独立 0.4.0-rc.1 profile 实测**：插件加载、设置 → 终端、顶部「终端」View、模型调用 `netshell_run`、原生连接确认卡与 SSH 失败提示均正常；0.3 profile 回归通过。
 
 ## 0.6.11 · 2026-12-14
 

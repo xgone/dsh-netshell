@@ -33,7 +33,8 @@ ok(!manifest.dependencies?.['@deepseek-ai/dsh-tools'], 'dsh-tools 不作为 prof
 ok(manifest.peerDependencies?.['@deepseek-ai/dsh-tools'] && manifest.peerDependenciesMeta?.['@deepseek-ai/dsh-tools']?.optional === true, 'dsh-tools 声明为 optional peer')
 
 // 依赖注入随宿版本变化:DSH 0.3 的 connection.admit 需要消费者注入
-// connection.authentication,0.2 没有该子服务。用假宿主包模拟两种版本。
+// connection.authentication;0.4 起关联服务键改用冒号、timer 迁到 std:timer;
+// 0.2 没有认证子服务。用假宿主包模拟各版本。
 function computeInjectForVersion(version) {
   const dir = join(tmpdir(), 'netshell-inject-' + version.replace(/[^a-z0-9]/gi, '-') + '-' + process.pid)
   const pkgRoot = join(dir, 'node_modules/@deepseek-ai/dsh')
@@ -55,14 +56,17 @@ function computeInjectForVersion(version) {
 }
 const inject02 = computeInjectForVersion('0.2.2-rc.1')
 const inject03 = computeInjectForVersion('0.3.0-rc.1')
+const inject04 = computeInjectForVersion('0.4.0-rc.1')
 ok(!inject02.includes('connection.authentication'), '0.2 宿主不注入 connection.authentication')
-ok(inject03.includes('connection.authentication'), '0.3 宿主注入 connection.authentication 以满足 connection.admit')
-ok(inject03.includes('connection') && inject03.includes('webServer'), '0.3 注入列表仍包含基础服务')
+ok(inject03.includes('connection.authentication') && inject03.includes('timer'), '0.3 宿主注入 connection.authentication 与 timer')
+ok(inject04.includes('connection:authentication') && !inject04.includes('connection.authentication'), '0.4 宿主使用冒号形式的 connection:authentication')
+ok(inject04.includes('std:timer') && !inject04.includes('timer'), '0.4 宿主注入 std:timer 而不是 timer')
+ok(inject04.includes('connection') && inject04.includes('webServer'), '0.4 注入列表仍包含基础服务')
 
 // ── 宿主半区:装配 + RPC 路由挂到真实 http server ─────────────────────────
 const host = await import(pathToFileURL(join(root, 'lib/index.js')).href)
 ok(host.name === 'netshell', '宿主导出 name=netshell')
-ok(Array.isArray(host.inject) && ['subprocess', 'credentials', 'timer', 'tools', 'webServer', 'connection'].every(s => host.inject.includes(s)), '宿主 inject 覆盖所需服务')
+ok(Array.isArray(host.inject) && ['subprocess', 'credentials', 'tools', 'webServer', 'connection'].every(s => host.inject.includes(s)) && (host.inject.includes('timer') || host.inject.includes('std:timer')), '宿主 inject 覆盖所需服务')
 
 const fakeCredentials = {
   readRecord: async () => ({ kind: 'grant', payload: { version: 1, servers: [{ id: 'srv1', name: 'dev-box', host: '10.0.0.5', port: 22, user: 'deploy', auth: 'agent', level: 'guarded' }] } }),
@@ -170,6 +174,8 @@ ok(labeled.length === 2 && labeled.every(r => typeof r.reg.label === 'function' 
 ok(registrations.some(r => r.reg.id === 'netshell-session-count' && r.reg.name === 'conversation.session.header.actions' && r.reg.order === 100), '活跃终端数注册在会话标题行右侧')
 ok(!registrations.some(r => r.slotName === 'conversation.session.header.utilities'), '右上角 header utility 不再显示活跃终端数')
 ok(insertedStyles.length === 1 && insertedStyles[0].textContent.includes('.nsh-root'), '样式已注入')
+const clientLibSource = readFileSync(join(root, 'lib/client.js'), 'utf8')
+ok(clientLibSource.includes('margin-block:1px calc(-1 * var(--dsh-composer-height, 152px))') && !clientLibSource.includes('data-conversation-composer-overlay'), 'View 根使用 0.4 composer overlay 布局且不再依赖已移除的属性')
 ok(clientFetches.includes('custom/rpc'), 'Client 使用 boot injection 的自定义 document-relative RPC 路径')
 ok(readFileSync(join(root, 'lib/client.js'), 'utf8').includes('if (!res.ok)'), 'Client 检查 RPC HTTP 错误状态')
 
